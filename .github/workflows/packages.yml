@@ -18,16 +18,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-15]
+        os: [windows-latest, ubuntu-22.04]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/setup@v2
         with:
           runtime: node@24.20.0
           cache: true
-      - name: Check Apple Silicon runner
-        if: runner.os == 'macOS'
-        run: node -e "if (process.arch !== 'arm64') throw Error('Use an arm64 macOS runner')"
       - name: Linux desktop and keyring dependencies
         if: runner.os == 'Linux'
         run: |
@@ -40,9 +37,6 @@ jobs:
         run: |
           $installer = (Get-ChildItem release/*-win-x64-setup.exe).FullName
           ./scripts/smoke-installed-windows.ps1 -InstallerPath $installer
-      - name: Copy from DMG and smoke on Apple Silicon
-        if: runner.os == 'macOS'
-        run: bash scripts/smoke-installed-macos.sh release/*-mac-arm64.dmg
       - name: Start disposable protocol fixtures
         if: runner.os == 'Linux'
         run: pnpm fixtures:up
@@ -77,9 +71,77 @@ jobs:
             release/*.blockmap
           retention-days: 7
 
+  macos:
+    name: Package and install on macOS
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: release-signing
+    env:
+      OPENSCP_YANDEX_CLIENT_ID: ${{ vars.OPENSCP_YANDEX_CLIENT_ID }}
+      MACOS_SIGNING_ENABLED: ${{ vars.MACOS_SIGNING_ENABLED }}
+      OPENSCP_SIGNED_BUILD: ${{ vars.MACOS_SIGNING_ENABLED == 'true' && '1' || '0' }}
+      APP_BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
+      APP_PRODUCT_NAME: ${{ vars.APP_PRODUCT_NAME }}
+      APP_PUBLISHER: ${{ vars.APP_PUBLISHER }}
+      APP_HOMEPAGE: ${{ vars.APP_HOMEPAGE }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check Apple Silicon runner and signing mode
+        shell: bash
+        run: |
+          node -e "if (process.arch !== 'arm64') throw Error('Use an arm64 macOS runner')"
+          case "$MACOS_SIGNING_ENABLED" in
+            ''|false|true) ;;
+            *) echo 'MACOS_SIGNING_ENABLED must be true, false, or unset.' >&2; exit 1 ;;
+          esac
+      - name: Validate signing inputs and write temporary notarization API key
+        if: env.OPENSCP_SIGNED_BUILD == '1'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ runner.temp }}/openscp-notary-key.p8
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          node -e "require('./electron-builder.cjs')"
+          node scripts/write-notary-key.mjs
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@24.20.0
+          cache: true
+      - name: Package ad-hoc macOS build
+        if: env.OPENSCP_SIGNED_BUILD == '0'
+        run: pnpm package:mac
+      - name: Sign and notarize macOS release
+        if: env.OPENSCP_SIGNED_BUILD == '1'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ runner.temp }}/openscp-notary-key.p8
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: pnpm package:signed
+      - name: Install from DMG and verify app, notarization and Gatekeeper
+        run: bash scripts/smoke-installed-macos.sh release/*-mac-arm64.dmg
+      - name: Delete the temporary API key
+        if: always() && env.OPENSCP_SIGNED_BUILD == '1'
+        run: node scripts/write-notary-key.mjs --remove
+      - name: Save macOS release packages and updater metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macOS-ARM64
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/latest*.yml
+            release/*.blockmap
+          retention-days: 7
+
   release:
     name: Publish GitHub Release
-    needs: packages
+    needs: [packages, macos]
     runs-on: ubuntu-22.04
     permissions:
       contents: write

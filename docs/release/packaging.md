@@ -87,8 +87,14 @@ Signed candidate использует MIT для кода OpenSCP; сам зап
 ## CI
 
 `ci.yml` проверяет исходники на трёх ОС, включая filesystem/permissions/symlinks, storage policy
-и packaging contracts. `packages.yml` собирает dev packages на Windows x64, Ubuntu 22.04 x64,
-macOS 15 arm64 и выполняет smoke из установленной/скопированной сборки. Теги с префиксом `v`
+и packaging contracts. `packages.yml` собирает пакеты на Windows x64, Ubuntu 22.04 x64,
+macOS 15 arm64 и выполняет smoke из установленной/скопированной сборки. macOS вынесен
+в отдельную job с environment `release-signing`: при repository variable
+`MACOS_SIGNING_ENABLED=true` используется Developer ID и нотариализация, иначе сохраняется
+ad-hoc режим. При включённой подписи отсутствие credentials или ошибка нотариализации
+останавливают выпуск без перехода к ad-hoc сборке. Допустимы только `true`, `false` или
+отсутствие переменной. Protection rules environment применяются и к ad-hoc macOS job.
+Теги с префиксом `v`
 запускают этот workflow; после успешной сборки всех платформ он автоматически создаёт GitHub
 Release и прикладывает Windows, Linux и macOS пакеты. Англоязычное описание берётся из
 `docs/release/notes/<tag>.md`; без такого файла используются сгенерированные GitHub release notes.
@@ -103,13 +109,17 @@ Linux CI поднимает реальные OpenSSH/MinIO, проверяет u
 Это различие намеренно: на стандартных macOS/Windows hosted runners нет нашего Linux Docker
 fixture environment. Локальный Windows full protocol smoke выполняется с Docker Desktop.
 
-`signed-packages.yml` запускается **только вручную**, работает в environment `release-signing`,
+`signed-packages.yml` запускается **только вручную**, принимает доверенный branch/tag/SHA
+в поле `ref` (по умолчанию `master`), работает в environment `release-signing`,
 не создаёт GitHub Release и не выполняется на pull_request. Владелец должен включить protection
-rules / required reviewers и ограничить разрешённые branches/tags. Переменные identity задаются
-в этом environment. Секреты: `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `WINDOWS_CSC_LINK`,
+rules / required reviewers и ограничить разрешённые branches/tags. Параметры identity
+задаются переменными environment: `APP_BUNDLE_ID`, `APP_PRODUCT_NAME`, `APP_PUBLISHER`,
+`APP_HOMEPAGE`. Личные значения не хранятся в исходном коде и документации репозитория.
+Секреты: `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `WINDOWS_CSC_LINK`,
 `WINDOWS_CSC_KEY_PASSWORD`, `APPLE_API_KEY_CONTENT` (содержимое PEM), `APPLE_API_KEY_ID`,
 `APPLE_API_ISSUER`. `.p8` создаётся с mode 0600 во временной папке runner и удаляется в `always()`.
-Загружаются только готовые packages, не userData, keychain, certificate, build debug logs или traces.
+Перед установкой зависимостей проверяются параметры подписи. Загружаются готовые packages
+и updater metadata, не userData, keychain, certificate, build debug logs или traces.
 Windows workflow проверяет Authenticode; macOS — signed app, ticket и Gatekeeper.
 Hosted workflows в рамках локальной реализации не запускались.
 
