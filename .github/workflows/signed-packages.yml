@@ -3,10 +3,11 @@ name: Signed candidate (manual)
 on:
   workflow_dispatch:
     inputs:
-      tag:
+      ref:
         type: string
         required: true
-        description: Existing Git tag to package
+        default: master
+        description: Trusted branch, tag, or commit to package without publishing
       platform:
         type: choice
         required: true
@@ -15,6 +16,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: signed-candidate-${{ inputs.platform }}-${{ inputs.ref }}
+  cancel-in-progress: false
 
 jobs:
   sign:
@@ -31,7 +36,33 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - name: Require source from the approved workflow revision
+        shell: bash
+        run: |
+          if ! git merge-base --is-ancestor HEAD "$GITHUB_SHA"; then
+            echo 'The source ref must belong to the history of the approved workflow revision.' >&2
+            exit 1
+          fi
+      - name: Validate macOS signing inputs and write temporary notarization API key
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ runner.temp }}/openscp-notary-key.p8
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          node -e "if (process.arch !== 'arm64') throw Error('Use an arm64 macOS runner'); require('./electron-builder.cjs')"
+          node scripts/write-notary-key.mjs
+      - name: Validate Windows signing inputs
+        if: runner.os == 'Windows'
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+        run: node -e "require('./electron-builder.cjs')"
       - uses: pnpm/setup@v2
         with:
           runtime: node@24.20.0
@@ -39,12 +70,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:packaging
-      - name: Write temporary notarization API key
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
-        run: node scripts/write-notary-key.mjs
       - name: Sign and notarize macOS candidate
         if: runner.os == 'macOS'
         env:
@@ -85,4 +110,6 @@ jobs:
             release/*-portable.exe
             release/*.dmg
             release/*.zip
+            release/latest*.yml
+            release/*.blockmap
           retention-days: 7
