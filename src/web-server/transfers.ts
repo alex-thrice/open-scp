@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { posix } from 'node:path';
 import { Readable, Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { applicationErrorCodes as codes } from '@shared/errors/application-error';
 import type { ProviderPath } from '@shared/models/provider-path';
 import type { FileSystemProvider } from '@shared/providers/file-system-provider';
+import { ProviderError, providerErrorCodes } from '@shared/providers/provider-error';
 import { ApplicationError } from '../main/ipc/application-error';
 import { displayPath, remoteEndpoint, remotePath, type RemoteProvider } from './providers';
 
@@ -76,6 +78,27 @@ export const download = async (
   await stream.pipeTo(Writable.toWeb(response), { signal });
 };
 
+const removeStagedFile = async (provider: RemoteProvider, target: ProviderPath) => {
+  // basic-ftp при отмене закрывает управляющее соединение.
+  if (provider.kind === 'ftp' && provider.connectionState !== 'connected')
+    await provider.connect().catch(() => undefined);
+  // WebDAV может вернуть 404 на проверку до того, как сервер обработает обрыв PUT и сохранит часть.
+  for (const wait of [0, 25, 100]) {
+    if (wait) await delay(wait);
+    try {
+      await provider.delete(target, { recursive: false });
+      return;
+    } catch (error) {
+      if (
+        provider.kind !== 'webdav' ||
+        !(error instanceof ProviderError) ||
+        error.code !== providerErrorCodes.notFound
+      )
+        return;
+    }
+  }
+};
+
 const writeFile = async (
   provider: RemoteProvider,
   destination: ProviderPath,
@@ -110,12 +133,7 @@ const writeFile = async (
     signal.throwIfAborted();
     await provider.rename(target, destination, { overwrite, signal });
   } catch (error) {
-    if (staged) {
-      // basic-ftp при отмене закрывает управляющее соединение.
-      if (provider.kind === 'ftp' && provider.connectionState !== 'connected')
-        await provider.connect().catch(() => undefined);
-      await provider.delete(target, { recursive: false }).catch(() => undefined);
-    }
+    if (staged) await removeStagedFile(provider, target);
     throw error;
   }
 };

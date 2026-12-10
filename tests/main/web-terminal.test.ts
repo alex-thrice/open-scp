@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { Socket, type AddressInfo } from 'node:net';
+import { PassThrough } from 'node:stream';
 import { Server, type Connection, type ServerChannel } from 'ssh2';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleRemote } from '../../src/web-server/remote';
+import { TerminalClosed, WebTerminal } from '../../src/web-server/terminal';
 
 const host = '127.0.0.1';
 const password = randomUUID();
@@ -254,22 +256,57 @@ describe('Web terminal over an authenticated SFTP connection', () => {
     expect((await request('terminal/input', session, id, 'x')).status).toBe(410);
     expect((await request('list?path=/', session)).status).toBe(200);
   });
+});
 
-  it('expires unattached terminals and closes idle streams', async () => {
-    const { login, request, open } = server;
-    const session = await login();
+// Виртуальные часы не должны останавливать таймеры живых HTTP- и SSH-соединений.
+describe('Web terminal deadlines', () => {
+  const open = async () => {
+    const channel = Object.assign(new PassThrough(), {
+      stderr: new PassThrough(),
+      setWindow: vi.fn(),
+    });
+    const connection = { openTerminal: async () => channel };
+    const terminal = new WebTerminal();
+    const signal = new AbortController().signal;
+    await terminal.open(connection, dimensions, signal);
+    return { terminal, channel, signal };
+  };
+
+  beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const unattached = await open(session);
-      vi.advanceTimersByTime(30001);
-      expect((await request('terminal/stream', session, unattached)).status).toBe(410);
-      const attached = await open(session);
-      const stream = await request('terminal/stream', session, attached);
-      vi.advanceTimersByTime(15 * 60 * 1000 + 1);
-      expect(await stream.text()).toBe('');
-      expect((await request('terminal/input', session, attached, 'x')).status).toBe(410);
-    } finally {
-      vi.useRealTimers();
-    }
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('expires an unattached terminal after 30 seconds', async () => {
+    const { terminal, channel } = await open();
+    vi.advanceTimersByTime(29999);
+    expect(terminal.closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(terminal.closed).toBe(true);
+    expect(channel.destroyed).toBe(true);
+  });
+
+  it('ends a stream after 15 idle minutes from the last activity', async () => {
+    const { terminal, channel, signal } = await open();
+    const response = new ServerResponse(new IncomingMessage(new Socket()));
+    const stream = terminal.stream(response, signal);
+    const idle = 15 * 60 * 1000;
+    vi.advanceTimersByTime(idle - 1);
+    expect(terminal.closed).toBe(false);
+    const activity = once(channel, 'data');
+    channel.write('activity');
+    await activity;
+    vi.advanceTimersByTime(idle - 1);
+    expect(terminal.closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(terminal.closed).toBe(true);
+    await stream;
+    expect(channel.destroyed).toBe(true);
+    expect(response.writableEnded).toBe(true);
+    await expect(terminal.input(async () => Buffer.from('x'), signal)).rejects.toThrow(
+      TerminalClosed,
+    );
   });
 });

@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
+import type { Duplex } from 'node:stream';
 import type { ClientChannel } from 'ssh2';
 import { z } from 'zod';
 import { applicationErrorCodes as codes } from '@shared/errors/application-error';
 import { absoluteRemotePathSchema } from '@shared/models/absolute-remote-path';
 import { ApplicationError } from '../main/ipc/application-error';
-import type { SftpConnection } from '../main/providers/sftp/sftp-connection';
 
 export const terminalSize = z.strictObject({
   cols: z.number().int().min(1).max(512),
@@ -15,13 +15,18 @@ type TerminalSize = z.infer<typeof terminalSize>;
 export const terminalOptions = terminalSize.extend({
   directory: absoluteRemotePathSchema.optional(),
 });
+type TerminalOptions = z.infer<typeof terminalOptions>;
+type TerminalChannel = Duplex & Pick<ClientChannel, 'stderr' | 'setWindow'>;
+interface TerminalConnection {
+  openTerminal(options: TerminalOptions, signal: AbortSignal): Promise<TerminalChannel>;
+}
 
 export class TerminalClosed extends Error {}
 
 export class WebTerminal {
   public readonly id = randomUUID();
   private readonly lifetime = new AbortController();
-  private channel: ClientChannel | undefined;
+  private channel: TerminalChannel | undefined;
   private streaming = false;
   private writing = false;
   private intervalStart = 0;
@@ -41,11 +46,7 @@ export class WebTerminal {
     this.channel = undefined;
   };
 
-  public async open(
-    connection: SftpConnection,
-    options: z.infer<typeof terminalOptions>,
-    signal: AbortSignal,
-  ) {
+  public async open(connection: TerminalConnection, options: TerminalOptions, signal: AbortSignal) {
     signal.throwIfAborted();
     signal.addEventListener('abort', this.close, { once: true });
     this.timer = setTimeout(this.close, 30000).unref();

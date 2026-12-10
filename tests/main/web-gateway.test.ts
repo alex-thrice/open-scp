@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebDavConnection } from '../../src/main/providers/webdav/webdav-connection';
 import { WebDavProvider } from '../../src/main/providers/webdav/webdav-provider';
 import {
@@ -159,9 +159,34 @@ describe('Web gateway streaming between remote sessions', () => {
 
   it('keeps the old file when a source sends fewer bytes than advertised', async () => {
     fixture.overrides.set('GET /source', { status: 200, body: 'short' });
-    await expect(transfer(true)).rejects.toBeDefined();
+    await expect(transfer(true)).rejects.toMatchObject({ code: 'PROVIDER_IO_ERROR' });
     expect(fixture.entries.get('/копия 1')?.content).toEqual(previous);
     expect(fixture.requests.some((request) => request.method === 'MOVE')).toBe(false);
+    expect(fixture.entries.size).toBe(3);
+  });
+
+  it('cleans up a partial WebDAV upload that appears after the first cleanup probe', async () => {
+    fixture.overrides.set('GET /source', { status: 200, body: 'short' });
+    const remove = target.delete.bind(target);
+    vi.spyOn(target, 'delete').mockImplementationOnce(async (path, options) => {
+      // Сервер ещё не обработал обрыв PUT в момент первого PROPFIND.
+      const temporary = displayPath(path);
+      const probe = 'PROPFIND ' + temporary;
+      fixture.overrides.set(probe, { status: 404 });
+      try {
+        await remove(path, options);
+      } finally {
+        fixture.overrides.delete(probe);
+        fixture.entries.set(temporary, { kind: 'file', content: Buffer.from('short') });
+      }
+    });
+
+    await expect(transfer(true)).rejects.toMatchObject({ code: 'PROVIDER_IO_ERROR' });
+    expect(fixture.entries.get('/копия 1')?.content).toEqual(previous);
+    expect(fixture.requests.some((request) => request.method === 'MOVE')).toBe(false);
+    expect(fixture.requests.filter(({ method }) => method === 'DELETE')).toEqual([
+      expect.objectContaining({ path: expect.stringMatching(/^\/\.openscp-[\da-f-]+\.part$/u) }),
+    ]);
     expect(fixture.entries.size).toBe(3);
   });
 });
