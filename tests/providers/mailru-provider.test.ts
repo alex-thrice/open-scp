@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MailruConnection } from '../../src/main/providers/mailru/mailru-connection';
 import { MailruProvider } from '../../src/main/providers/mailru/mailru-provider';
-import { parseWebDavEntries } from '../../src/main/providers/mailru/webdav-xml';
-import { WebDavTransport } from '../../src/main/providers/mailru/webdav-transport';
+import { parseWebDavEntries } from '../../src/main/providers/webdav/webdav-xml';
+import { WebDavTransport } from '../../src/main/providers/webdav/webdav-transport';
 import { createMailruProviderPath as path } from '../../src/shared/models/provider-path';
 import type { MailruConnectionProfile } from '../../src/shared/models/connection-profile';
 import {
@@ -143,10 +143,11 @@ describe('Mail.ru WebDAV protocol and safety', () => {
 
   it('rejects credentials at an arbitrary endpoint even when injected in main', () => {
     expect(
-      () => new WebDavTransport('fixture', 'fixture', 1000, 'https://untrusted.example'),
+      () => new WebDavTransport('fixture', 'fixture', 1000, 'https://untrusted.example', 'mailru'),
     ).toThrow();
     expect(
-      () => new WebDavTransport('fixture', 'fixture', 1000, 'http://webdav.cloud.mail.ru'),
+      () =>
+        new WebDavTransport('fixture', 'fixture', 1000, 'http://webdav.cloud.mail.ru', 'mailru'),
     ).toThrow();
   });
 
@@ -219,7 +220,13 @@ describe('Mail.ru WebDAV protocol and safety', () => {
     const xml =
       '<D:multistatus xmlns:D="DAV:"><D:response><D:href>/weak</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>0</D:getcontentlength><D:getetag>W/&quot;weak&quot;</D:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>';
     expect(
-      parseWebDavEntries(xml, new URL(fixture.endpoint), 'stat')[0]?.versionTag,
+      parseWebDavEntries(
+        xml,
+        new URL(fixture.endpoint),
+        new URL(fixture.endpoint),
+        'stat',
+        'mailru',
+      )[0]?.versionTag,
     ).toBeUndefined();
   });
 
@@ -259,7 +266,9 @@ describe('Mail.ru WebDAV protocol and safety', () => {
       parseWebDavEntries(
         '<!DOCTYPE x [<!ENTITY secret SYSTEM "file:///secret">]><D:multistatus xmlns:D="DAV:"/>',
         new URL(fixture.endpoint),
+        new URL(fixture.endpoint),
         'list',
+        'mailru',
       ),
     ).toThrow();
     for (const body of ['<broken', '<D:multistatus xmlns:D="wrong"/>']) {

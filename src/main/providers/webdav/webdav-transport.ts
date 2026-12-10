@@ -6,6 +6,8 @@ import {
 } from 'node:http';
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { applicationErrorCodes } from '@shared/errors/application-error';
+import { absoluteRemotePathSchema } from '@shared/models/absolute-remote-path';
+import { webDavUrlSchema } from '@shared/models/webdav-profile';
 import { ApplicationError } from '../../ipc/application-error';
 import {
   ProviderError,
@@ -13,25 +15,29 @@ import {
   type ProviderOperation,
 } from '@shared/providers/provider-error';
 import type { ProviderOperationOptions } from '@shared/providers/file-system-provider';
+import { webDavCertificateAuthorities } from './tls';
+
+export type DavKind = 'mailru' | 'webdav';
 
 export const mailruEndpoint = 'https://webdav.cloud.mail.ru';
 export const webDavMetadataLimit = 32 * 1024 * 1024;
 
-export const webDavError = (error: unknown, operation: ProviderOperation): ApplicationError => {
+export const webDavError = (
+  error: unknown,
+  operation: ProviderOperation,
+  provider: DavKind,
+): ApplicationError => {
   if (error instanceof ProviderError || error instanceof ApplicationError) return error;
-  return new ProviderError(
-    providerErrorCodes.ioError,
-    { provider: 'mailru', operation },
-    { cause: error },
-  );
+  return new ProviderError(providerErrorCodes.ioError, { provider, operation }, { cause: error });
 };
 
 export const webDavStatusError = (
   status: number,
   operation: ProviderOperation,
+  provider: DavKind,
 ): ApplicationError => {
   if (status === 401) return new ApplicationError(applicationErrorCodes.authenticationFailed);
-  if (status === 403 && operation === 'connect')
+  if (status === 403 && operation === 'connect' && provider === 'mailru')
     return new ApplicationError(applicationErrorCodes.mailruWebdavAccessDenied);
   const code =
     status === 403
@@ -50,7 +56,7 @@ export const webDavStatusError = (
               : status === 405 || status === 501
                 ? providerErrorCodes.unsupported
                 : providerErrorCodes.ioError;
-  return new ProviderError(code, { provider: 'mailru', operation, code: String(status) });
+  return new ProviderError(code, { provider, operation, code: String(status) });
 };
 
 export interface WebDavRequest {
@@ -69,30 +75,50 @@ export class WebDavTransport {
     username: string,
     password: string,
     private readonly timeout: number,
-    endpoint = mailruEndpoint,
+    endpoint: string,
+    private readonly provider: DavKind,
+    fixtureEndpoint?: string,
   ) {
-    this.endpoint = new URL(endpoint);
-    const loopback = ['127.0.0.1', '[::1]'].includes(this.endpoint.hostname);
     if (
-      (this.endpoint.origin !== mailruEndpoint && !loopback) ||
-      !['http:', 'https:'].includes(this.endpoint.protocol) ||
-      this.endpoint.username ||
-      this.endpoint.password ||
-      this.endpoint.pathname !== '/' ||
-      this.endpoint.search ||
-      this.endpoint.hash
+      !webDavUrlSchema.safeParse(endpoint).success ||
+      (provider === 'mailru' && new URL(endpoint).href !== mailruEndpoint + '/')
     )
       throw new ApplicationError(applicationErrorCodes.providerInvalidPath);
+    this.endpoint = new URL(endpoint);
+    if (fixtureEndpoint) {
+      const fixture = new URL(fixtureEndpoint);
+      if (
+        !['127.0.0.1', '[::1]'].includes(fixture.hostname) ||
+        !['http:', 'https:'].includes(fixture.protocol) ||
+        fixture.pathname !== '/' ||
+        fixture.username ||
+        fixture.password ||
+        fixture.search ||
+        fixture.hash
+      )
+        throw new ApplicationError(applicationErrorCodes.providerInvalidPath);
+      fixture.pathname = this.endpoint.pathname;
+      this.endpoint = fixture;
+    }
     this.authorization = `Basic ${Buffer.from(`${username}:${password}`, 'utf8').toString('base64')}`;
     this.agent =
       this.endpoint.protocol === 'https:'
-        ? new HttpsAgent({ keepAlive: true, maxSockets: 4, maxFreeSockets: 2 })
+        ? new HttpsAgent({
+            keepAlive: true,
+            maxSockets: 4,
+            maxFreeSockets: 2,
+            ...(provider === 'webdav' ? { ca: webDavCertificateAuthorities() } : {}),
+          })
         : new HttpAgent({ keepAlive: true, maxSockets: 4, maxFreeSockets: 2 });
   }
 
   public url(path: string): URL {
+    if (!absoluteRemotePathSchema.safeParse(path).success)
+      throw new ApplicationError(applicationErrorCodes.providerInvalidPath);
     const url = new URL(this.endpoint);
-    url.pathname = path.split('/').map(encodeURIComponent).join('/');
+    url.pathname =
+      this.endpoint.pathname.replace(/\/$/u, '') +
+      path.split('/').map(encodeURIComponent).join('/');
     return url;
   }
 
@@ -104,7 +130,7 @@ export class WebDavTransport {
     headers: Readonly<Record<string, string>> = {},
   ): WebDavRequest {
     if (options?.signal?.aborted)
-      throw new ProviderError(providerErrorCodes.cancelled, { provider: 'mailru', operation });
+      throw new ProviderError(providerErrorCodes.cancelled, { provider: this.provider, operation });
     if (!this.authorization) throw new ApplicationError(applicationErrorCodes.providerNotConnected);
     const createRequest = this.endpoint.protocol === 'https:' ? httpsRequest : httpRequest;
     const request = createRequest(this.url(path), {
@@ -115,13 +141,13 @@ export class WebDavTransport {
     this.active.add(request);
     const abort = () =>
       request.destroy(
-        new ProviderError(providerErrorCodes.cancelled, { provider: 'mailru', operation }),
+        new ProviderError(providerErrorCodes.cancelled, { provider: this.provider, operation }),
       );
     options?.signal?.addEventListener('abort', abort, { once: true });
     const timeout = () =>
       request.destroy(
         new ProviderError(providerErrorCodes.ioError, {
-          provider: 'mailru',
+          provider: this.provider,
           operation,
           code: 'ETIMEDOUT',
         }),
@@ -136,14 +162,14 @@ export class WebDavTransport {
     });
     request.setTimeout(this.timeout, timeout);
     const response = new Promise<IncomingMessage>((resolve, reject) => {
-      request.once('error', (error) => reject(webDavError(error, operation)));
+      request.once('error', (error) => reject(webDavError(error, operation, this.provider)));
       request.once('response', (message) => {
         message.on('error', () => undefined);
         const status = message.statusCode ?? 0;
         if (status < 200 || status >= 300) {
           message.destroy();
           request.destroy();
-          reject(webDavStatusError(status, operation));
+          reject(webDavStatusError(status, operation, this.provider));
         } else resolve(message);
       });
     });
@@ -161,7 +187,7 @@ export class WebDavTransport {
     for (const request of this.active)
       request.destroy(
         new ProviderError(providerErrorCodes.cancelled, {
-          provider: 'mailru',
+          provider: this.provider,
           operation: 'disconnect',
         }),
       );
@@ -173,6 +199,7 @@ export class WebDavTransport {
 export const readWebDavBody = async (
   response: IncomingMessage,
   operation: ProviderOperation,
+  provider: DavKind,
   options?: ProviderOperationOptions,
 ): Promise<string> => {
   try {
@@ -183,15 +210,15 @@ export const readWebDavBody = async (
       size += bytes.length;
       if (size > webDavMetadataLimit) {
         response.destroy();
-        throw new ProviderError(providerErrorCodes.ioError, { provider: 'mailru', operation });
+        throw new ProviderError(providerErrorCodes.ioError, { provider, operation });
       }
       chunks.push(bytes);
     }
     return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
   } catch (error) {
     if (options?.signal?.aborted)
-      throw new ProviderError(providerErrorCodes.cancelled, { provider: 'mailru', operation });
-    throw webDavError(error, operation);
+      throw new ProviderError(providerErrorCodes.cancelled, { provider, operation });
+    throw webDavError(error, operation, provider);
   }
 };
 

@@ -15,6 +15,7 @@ import { openDatabase } from './persistence/database';
 import { CredentialService } from './security/credential-service';
 import { ProfileStore } from './persistence/profile-store';
 import { WorkspaceService } from './sessions/workspace-service';
+import { nextcloudLogin } from './providers/webdav/nextcloud-login';
 import { discoverICloudAvailability } from './providers/icloud/icloud-availability';
 import { dirname, join, resolve } from 'node:path';
 import { ipcEventChannels, ipcRequestChannels } from '@shared/ipc/channels';
@@ -350,6 +351,7 @@ app.whenReady().then(async () => {
     },
     applyApplicationLanguage,
     {
+      webdavLogin: (url, signal) => nextcloudLogin(url, (link) => shell.openExternal(link), signal),
       rcloneAvailable: icloudAvailability.available || googleAvailability.available,
       icloudRemotes: icloudAvailability.remotes,
       googleRemotes: googleAvailability.remotes,
@@ -371,6 +373,11 @@ app.whenReady().then(async () => {
       process.env.OPENSCP_WEBDAV_FIXTURE === '1' &&
       process.env.OPENSCP_TEST_MAILRU_ENDPOINT
         ? { mailruEndpoint: process.env.OPENSCP_TEST_MAILRU_ENDPOINT }
+        : {}),
+      ...(!app.isPackaged &&
+      process.env.OPENSCP_WEBDAV_FIXTURE === '1' &&
+      process.env.OPENSCP_TEST_WEBDAV_ENDPOINT
+        ? { webdavFixtureEndpoint: process.env.OPENSCP_TEST_WEBDAV_ENDPOINT }
         : {}),
       checkForUpdates: () => updateService.check(),
       downloadUpdate: () => updateService.download(),

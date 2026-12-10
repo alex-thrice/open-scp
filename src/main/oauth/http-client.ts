@@ -16,9 +16,12 @@ export interface HttpPending {
 
 export class HttpClient {
   private readonly http = new HttpAgent({ keepAlive: true, maxSockets: 4 });
-  private readonly https = new HttpsAgent({ keepAlive: true, maxSockets: 4 });
+  private readonly https: HttpsAgent;
   private readonly active = new Set<ClientRequest>();
   private closed = false;
+  public constructor(certificateAuthorities?: string[]) {
+    this.https = new HttpsAgent({ keepAlive: true, maxSockets: 4, ca: certificateAuthorities });
+  }
   public start(
     url: URL,
     method: string,

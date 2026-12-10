@@ -77,11 +77,25 @@ export interface MailruConnectionProfile extends BaseConnectionProfile {
   };
 }
 
+export interface WebDavConnectionProfile extends BaseConnectionProfile {
+  readonly kind: 'webdav';
+  readonly url: string;
+  readonly username: string;
+  readonly serverUrl?: string;
+  readonly initialDirectory?: string;
+  readonly timeout?: number;
+  readonly authentication: {
+    readonly method: 'password' | 'browser';
+    readonly secret: SecretReference;
+  };
+}
+
 export type ConnectionProfile =
   | FtpConnectionProfile
   | GoogleConnectionProfile
   | ICloudConnectionProfile
   | MailruConnectionProfile
+  | WebDavConnectionProfile
   | S3ConnectionProfile
   | SshConnectionProfile
   | YandexConnectionProfile;

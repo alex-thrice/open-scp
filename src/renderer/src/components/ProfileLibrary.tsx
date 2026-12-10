@@ -5,7 +5,7 @@ import { isSshProfile } from '@shared/models/connection-profile';
 import { Dialog } from './Dialog';
 import { ConnectionEditor } from './ConnectionEditor';
 import { Icon } from './Icon';
-import { protocolIcon } from './workspace-layout';
+import { protocolIcon, protocolName } from './workspace-layout';
 import type { WorkspaceRunner } from './useWorkspaceService';
 
 export const ProfileLibrary = ({
@@ -269,11 +269,13 @@ export const ProfileLibrary = ({
                               ? item.remote
                                 ? `${item.remote}:`
                                 : t('google.chooseRemote')
-                              : item.kind === 'mailru'
-                                ? item.username
-                                : item.kind === 'yandex'
-                                  ? (item.accountName ?? t('yandex.signedOut'))
-                                  : item.bucket || item.endpoint || item.region}
+                              : item.kind === 'webdav'
+                                ? item.url
+                                : item.kind === 'mailru'
+                                  ? item.username
+                                  : item.kind === 'yandex'
+                                    ? (item.accountName ?? t('yandex.signedOut'))
+                                    : item.bucket || item.endpoint || item.region}
                         </small>
                       </button>
                       <span className="protocol-label">
@@ -283,7 +285,7 @@ export const ProfileLibrary = ({
                             ? t('mailru.name')
                             : item.kind === 'yandex' || item.kind === 'google'
                               ? t(item.kind === 'google' ? 'google.name' : 'yandex.name')
-                              : item.kind.toUpperCase()}
+                              : protocolName(item.kind)}
                       </span>
                       <button
                         className="icon-button"

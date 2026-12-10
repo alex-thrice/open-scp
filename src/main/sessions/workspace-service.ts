@@ -14,6 +14,7 @@ import {
   type ConnectionProfile,
   type FtpConnectionProfile,
   type MailruConnectionProfile,
+  type WebDavConnectionProfile,
   type S3ConnectionProfile,
   type SshConnectionProfile,
   type YandexConnectionProfile,
@@ -45,6 +46,10 @@ import { FtpConnection, type FtpCredentials } from '../providers/ftp/ftp-connect
 import { FtpProvider } from '../providers/ftp/ftp-provider';
 import { MailruConnection } from '../providers/mailru/mailru-connection';
 import { MailruProvider } from '../providers/mailru/mailru-provider';
+import { WebDavProvider } from '../providers/webdav/webdav-provider';
+import { WebDavConnection } from '../providers/webdav/webdav-connection';
+import { WebDavLogins, type BrowserLogin } from './webdav-logins';
+import { webDavProfileFromDraft } from '@shared/models/webdav-profile';
 import { ICloudConnection } from '../providers/icloud/icloud-connection';
 import { ICloudProvider } from '../providers/icloud/icloud-provider';
 import { createRcloneLauncher, type RcloneLauncher } from '../providers/icloud/rclone-process';
@@ -95,6 +100,8 @@ export interface WorkspaceExternalActions {
   readonly googleLaunch?: RcloneLauncher;
   readonly yandex?: YandexConfiguration;
   readonly mailruEndpoint?: string;
+  readonly webdavLogin?: BrowserLogin;
+  readonly webdavFixtureEndpoint?: string;
   readonly dragDirectory?: string;
   readonly checkForUpdates?: () => Promise<void>;
   readonly downloadUpdate?: () => Promise<void>;
@@ -116,6 +123,7 @@ type RemoteProvider =
   | FtpProvider
   | ICloudProvider
   | MailruProvider
+  | WebDavProvider
   | S3Provider
   | ScpProvider
   | SftpProvider
@@ -231,6 +239,7 @@ export class WorkspaceService {
     { readonly profile: SshConnectionProfile; readonly fingerprint: string }
   >();
   private readonly diagnostics = new Diagnostics();
+  private readonly webdavLogins = new WebDavLogins();
   public constructor(
     private readonly store: ProfileStore,
     private readonly credentials: CredentialService,
@@ -411,7 +420,7 @@ export class WorkspaceService {
         state: provider.connectionState,
         ...(isSshProvider(provider) ||
         provider instanceof FtpProvider ||
-        provider instanceof MailruProvider ||
+        provider instanceof WebDavProvider ||
         provider instanceof ICloudProvider ||
         provider instanceof YandexProvider ||
         provider instanceof GoogleProvider
@@ -429,8 +438,12 @@ export class WorkspaceService {
                   provider.connection.failureCode ===
                     applicationErrorCodes.mailruWebdavAccessDenied),
               authorizationRequired:
-                provider instanceof YandexProvider &&
-                provider.connection.failureCode === applicationErrorCodes.oauthRequired,
+                (provider instanceof YandexProvider &&
+                  provider.connection.failureCode === applicationErrorCodes.oauthRequired) ||
+                (provider.kind === 'webdav' &&
+                  provider.connection.profile.authentication.method === 'browser' &&
+                  (provider.connection.failureCode === applicationErrorCodes.authenticationFailed ||
+                    provider.connection.failureCode === applicationErrorCodes.credentialRequired)),
               pathFallback: this.pathFallbacks.get(workspaceId) ?? false,
               ...(provider instanceof FtpProvider ? { insecure: true } : {}),
             }
@@ -462,6 +475,7 @@ export class WorkspaceService {
     return this.store.getSetting('remember-paths') !== 'false';
   }
   public dispose(): void {
+    this.webdavLogins.dispose();
     this.icloudConfiguration.dispose();
     this.yandex.dispose();
     for (const edit of this.profileEdits.values()) edit.rollback();
@@ -535,6 +549,14 @@ export class WorkspaceService {
       );
     if (profile.kind === 's3') return this.s3Provider(profile);
     if (profile.kind === 'ftp') return this.ftpProvider(profile, workspaceId);
+    if (profile.kind === 'webdav')
+      return new WebDavProvider(
+        new WebDavConnection(
+          profile,
+          () => this.ftpCredentialsFor(profile, workspaceId),
+          this.externalActions.webdavFixtureEndpoint,
+        ),
+      );
     if (profile.kind === 'mailru')
       return new MailruProvider(
         new MailruConnection(
@@ -625,7 +647,7 @@ export class WorkspaceService {
     }
   }
   private async ftpCredentialsFor(
-    profile: FtpConnectionProfile | MailruConnectionProfile,
+    profile: FtpConnectionProfile | MailruConnectionProfile | WebDavConnectionProfile,
     workspaceId?: string,
   ): Promise<FtpCredentials> {
     const pendingPassword = workspaceId ? this.pendingPasswords.get(workspaceId) : undefined;
@@ -874,6 +896,7 @@ export class WorkspaceService {
         request.action === 'save-yandex-profile' ||
         request.action === 'save-s3-profile' ||
         request.action === 'save-mailru-profile' ||
+        request.action === 'save-webdav-profile' ||
         request.action === 'save-ftp-profile') &&
       request.profile.id &&
       (this.profileTests.has(request.profile.id) ||
@@ -892,6 +915,7 @@ export class WorkspaceService {
         request.action === 'save-yandex-profile' ||
         request.action === 'save-s3-profile' ||
         request.action === 'save-mailru-profile' ||
+        request.action === 'save-webdav-profile' ||
         request.action === 'save-ftp-profile') &&
       request.profile.id
     )
@@ -922,6 +946,7 @@ export class WorkspaceService {
     let profileEditId: string | undefined;
     let connectionTest: WorkspaceResult['connectionTest'];
     let icloudConfiguration: WorkspaceResult['icloudConfiguration'];
+    let webdavLogin: WorkspaceResult['webdavLogin'];
     switch (request.action) {
       case 'begin-profile-edit': {
         if (
@@ -1183,6 +1208,7 @@ export class WorkspaceService {
         const reference = profileSecretReference(profile);
         if (
           profile.kind === 'yandex' ||
+          (profile.kind === 'webdav' && profile.authentication.method === 'browser') ||
           (reference &&
             !this.store.database
               .prepare('SELECT id FROM credentials WHERE id = ? AND profile_id = ?')
@@ -1382,6 +1408,74 @@ export class WorkspaceService {
         }).id;
         break;
       }
+      case 'webdav-login': {
+        if (!this.externalActions.webdavLogin)
+          throw new ApplicationError(applicationErrorCodes.externalApplicationUnavailable);
+        webdavLogin = await this.webdavLogins.start(
+          request.requestId,
+          request.profileId,
+          request.serverUrl,
+          this.externalActions.webdavLogin,
+        );
+        break;
+      }
+      case 'webdav-login-cancel':
+        this.webdavLogins.cancel(request.requestId);
+        break;
+      case 'save-webdav-profile': {
+        const draft = request.profile;
+        const previous = this.store.list().find((profile) => profile.id === draft.id);
+        if (previous && previous.kind !== 'webdav')
+          throw new ApplicationError(applicationErrorCodes.invalidIpcPayload);
+        const sameAccount =
+          previous &&
+          previous.url === draft.url &&
+          previous.username === draft.username &&
+          previous.authentication.method === draft.authMode &&
+          previous.serverUrl === draft.serverUrl;
+        const credential = request.webdavCredentialId
+          ? this.webdavLogins.credential(request.webdavCredentialId, draft)
+          : undefined;
+        const password = credential?.password ?? request.password;
+        if (
+          (!sameAccount && (previous || draft.authMode === 'browser') && password === undefined) ||
+          (draft.authMode === 'browser' && request.password !== undefined)
+        )
+          throw new ApplicationError(applicationErrorCodes.credentialRequired);
+        const profile = webDavProfileFromDraft(
+          draft,
+          draft.id ?? randomUUID(),
+          sameAccount
+            ? previous.authentication.secret
+            : { id: randomUUID(), storage: 'safe-storage' },
+        );
+        if (previous && password !== undefined) {
+          const provider = new WebDavProvider(
+            new WebDavConnection(
+              profile,
+              async () => ({ password }),
+              this.externalActions.webdavFixtureEndpoint,
+            ),
+          );
+          this.profileTests.set(profile.id, provider);
+          try {
+            const options = credential ? { signal: credential.signal } : undefined;
+            await provider.connect(options);
+            await provider.list(
+              createRemoteProviderPath('webdav', draft.initialDirectory),
+              options,
+            );
+          } finally {
+            await provider.disconnect();
+            this.profileTests.delete(profile.id);
+          }
+        }
+        if (credential?.signal.aborted)
+          throw new ApplicationError(applicationErrorCodes.providerCancelled);
+        savedProfileId = this.store.save(profile, password).id;
+        if (credential) this.webdavLogins.cancel(credential.requestId);
+        break;
+      }
       case 'save-mailru-profile': {
         const draft = request.profile;
         const previous = this.store.list().find((profile) => profile.id === draft.id);
@@ -1530,7 +1624,7 @@ export class WorkspaceService {
         if (
           !isSshProvider(provider) &&
           !(provider instanceof FtpProvider) &&
-          !(provider instanceof MailruProvider) &&
+          !(provider instanceof WebDavProvider) &&
           !(provider instanceof GoogleProvider) &&
           !(provider instanceof YandexProvider)
         )
@@ -1545,7 +1639,7 @@ export class WorkspaceService {
         const profile =
           isSshProvider(provider) ||
           provider instanceof FtpProvider ||
-          provider instanceof MailruProvider
+          provider instanceof WebDavProvider
             ? provider.connection.profile
             : undefined;
         if (!profile || profile.authentication.method !== 'password')
@@ -1732,28 +1826,40 @@ export class WorkspaceService {
         const sourceProfile = this.profile(source);
         const targetProfile = this.profile(destination);
         const sameServer =
-          (sourceProfile.kind === 'google' && targetProfile.kind === 'google') ||
-          (sourceProfile.kind === 'icloud' && targetProfile.kind === 'icloud')
-            ? sourceProfile.remote !== undefined && sourceProfile.remote === targetProfile.remote
-            : isSshProfile(sourceProfile) && isSshProfile(targetProfile)
-              ? sourceProfile.host.toLowerCase() === targetProfile.host.toLowerCase() &&
-                sourceProfile.port === targetProfile.port
-              : sourceProfile.kind === 'ftp' && targetProfile.kind === 'ftp'
+          sourceProfile.kind === 'webdav' && targetProfile.kind === 'webdav'
+            ? new URL(sourceProfile.url).origin === new URL(targetProfile.url).origin
+            : (sourceProfile.kind === 'google' && targetProfile.kind === 'google') ||
+                (sourceProfile.kind === 'icloud' && targetProfile.kind === 'icloud')
+              ? sourceProfile.remote !== undefined && sourceProfile.remote === targetProfile.remote
+              : isSshProfile(sourceProfile) && isSshProfile(targetProfile)
                 ? sourceProfile.host.toLowerCase() === targetProfile.host.toLowerCase() &&
                   sourceProfile.port === targetProfile.port
-                : sourceProfile.kind === 'mailru' && targetProfile.kind === 'mailru'
-                  ? sourceProfile.username.toLowerCase() === targetProfile.username.toLowerCase()
-                  : sourceProfile.kind === 's3' &&
-                    targetProfile.kind === 's3' &&
-                    (sourceProfile.endpoint ?? 'aws') === (targetProfile.endpoint ?? 'aws');
+                : sourceProfile.kind === 'ftp' && targetProfile.kind === 'ftp'
+                  ? sourceProfile.host.toLowerCase() === targetProfile.host.toLowerCase() &&
+                    sourceProfile.port === targetProfile.port
+                  : sourceProfile.kind === 'mailru' && targetProfile.kind === 'mailru'
+                    ? sourceProfile.username.toLowerCase() === targetProfile.username.toLowerCase()
+                    : sourceProfile.kind === 's3' &&
+                      targetProfile.kind === 's3' &&
+                      (sourceProfile.endpoint ?? 'aws') === (targetProfile.endpoint ?? 'aws');
         const original =
           sourcePath.provider === 's3'
             ? formatS3Path(sourcePath)
-            : posix.resolve(request.sourcePath);
+            : sourceProfile.kind === 'webdav'
+              ? posix.join(
+                  decodeURIComponent(new URL(sourceProfile.url).pathname),
+                  request.sourcePath,
+                )
+              : posix.resolve(request.sourcePath);
         const target =
           destinationPath.provider === 's3'
             ? formatS3Path(destinationPath)
-            : posix.resolve(destinationPath.path);
+            : targetProfile.kind === 'webdav'
+              ? posix.join(
+                  decodeURIComponent(new URL(targetProfile.url).pathname),
+                  destinationPath.path,
+                )
+              : posix.resolve(destinationPath.path);
         if (
           sameServer &&
           (target === original || target.startsWith(`${original.replace(/\/$/u, '')}/`))
@@ -1817,6 +1923,7 @@ export class WorkspaceService {
       ...(profileEditId ? { profileEditId } : {}),
       ...(connectionTest ? { connectionTest } : {}),
       ...(icloudConfiguration ? { icloudConfiguration } : {}),
+      ...(webdavLogin ? { webdavLogin } : {}),
     };
   }
 }

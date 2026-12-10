@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ConnectionProfile } from '@shared/models/connection-profile';
 import { profileArchiveSchema } from '@shared/models/profile-archive';
 import type { ProfileStore } from './profile-store';
+import { webDavProfileFromDraft } from '@shared/models/webdav-profile';
 
 export const exportProfiles = (store: ProfileStore, profiles = store.list()): string =>
   JSON.stringify(
@@ -38,11 +39,18 @@ export const exportProfiles = (store: ProfileStore, profiles = store.list()): st
                     accessKeyId: profile.accessKeyId ?? '',
                     forcePathStyle: profile.forcePathStyle,
                   }
-                : profile.kind === 'mailru'
+                : profile.kind === 'mailru' || profile.kind === 'webdav'
                   ? {
                       id: null,
                       name: profile.name,
                       username: profile.username,
+                      ...(profile.kind === 'webdav'
+                        ? {
+                            url: profile.url,
+                            authMode: profile.authentication.method,
+                            serverUrl: profile.serverUrl,
+                          }
+                        : {}),
                       initialDirectory: profile.initialDirectory ?? '/',
                       timeout: profile.timeout ?? 20000,
                     }
@@ -113,6 +121,11 @@ export const importProfiles = (store: ProfileStore, content: string): number => 
           ...(draft.endpoint ? { endpoint: draft.endpoint } : {}),
           ...(draft.bucket ? { bucket: draft.bucket } : {}),
         };
+      } else if (entry.kind === 'webdav') {
+        profile = webDavProfileFromDraft(entry.profile, id, {
+          id: randomUUID(),
+          storage: 'safe-storage',
+        });
       } else if (entry.kind === 'mailru') {
         const draft = entry.profile;
         profile = {

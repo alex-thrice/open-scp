@@ -335,7 +335,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connections' }));
     fireEvent.click(screen.getByRole('button', { name: 'Connection' }));
     fireEvent.change(screen.getByLabelText('Profile name'), { target: { value: 'My connection' } });
-    for (const kind of ['ftp', 's3', 'mailru', 'yandex', 'google', 'sftp']) {
+    for (const kind of ['ftp', 's3', 'mailru', 'webdav', 'yandex', 'google', 'sftp']) {
       fireEvent.change(screen.getByLabelText('Connection type'), { target: { value: kind } });
       expect(screen.getByLabelText<HTMLInputElement>('Profile name').value).toBe('My connection');
     }
@@ -1462,6 +1462,7 @@ describe('App', () => {
       'SCP',
       'S3',
       'FTP',
+      'WebDAV',
       'Mail.ru Cloud',
       'Yandex Disk',
       'Google Drive',
@@ -1477,6 +1478,11 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Connection type'), { target: { value: 'ftp' } });
     expect(screen.getByText(/Unencrypted FTP sends the password/u)).toBeTruthy();
     expect((screen.getByLabelText('Port') as HTMLInputElement).value).toBe('21');
+    fireEvent.change(screen.getByLabelText('Connection type'), { target: { value: 'webdav' } });
+    expect(screen.getByLabelText('WebDAV URL')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Authentication'), { target: { value: 'browser' } });
+    expect(screen.getByLabelText('Nextcloud URL')).toBeTruthy();
+    expect(screen.queryByLabelText('Password')).toBeNull();
     fireEvent.change(screen.getByLabelText('Connection type'), { target: { value: 'mailru' } });
     expect(screen.getByLabelText('Mail account email')).toBeTruthy();
     expect(screen.getByLabelText('App password')).toBeTruthy();

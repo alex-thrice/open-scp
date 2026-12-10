@@ -7,6 +7,7 @@ import type {
   WorkspaceRequest,
 } from '@shared/ipc/workspace';
 import { parseS3Path, s3Child } from '@shared/models/s3-path';
+import { WebDavConnectionForm } from './WebDavConnectionForm';
 import { S3ConnectionForm } from './S3ConnectionForm';
 import { ConnectionForm } from './ConnectionForm';
 import { FtpConnectionForm } from './FtpConnectionForm';
@@ -18,6 +19,7 @@ import { VirtualFileList } from './VirtualFileList';
 import type { WorkspaceRunner } from './useWorkspaceService';
 import { CommanderSurface, CommandButtons, type FileCommand } from './CommanderSurface';
 import { Dialog } from './Dialog';
+import { protocolName } from './workspace-layout';
 import { readFileDrop } from './file-drop';
 import { defaultKeyboardShortcuts, formatShortcut } from '@shared/models/keyboard-shortcuts';
 
@@ -43,9 +45,9 @@ export const SftpPanel = ({
   const [profileId, setProfileId] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [isNew, setIsNew] = useState(false);
-  const [newKind, setNewKind] = useState<'google' | 'ftp' | 'mailru' | 'sftp' | 's3' | 'yandex'>(
-    'sftp',
-  );
+  const [newKind, setNewKind] = useState<
+    'google' | 'ftp' | 'mailru' | 'webdav' | 'sftp' | 's3' | 'yandex'
+  >('sftp');
   const [operation, setOperation] = useState<'mkdir' | 'rename' | 'copy' | 'delete' | null>(null);
   const [deletion, setDeletion] = useState<WorkspaceResult['deletion']>();
   const [listing, setListing] = useState<RemoteDirectoryListing | null>(null);
@@ -283,7 +285,7 @@ export const SftpPanel = ({
           </option>
           {profiles.map((profile) => (
             <option key={profile.id} value={profile.id}>
-              {profile.kind.toUpperCase()} · {profile.name}
+              {protocolName(profile.kind)} · {profile.name}
             </option>
           ))}
         </select>
@@ -313,6 +315,15 @@ export const SftpPanel = ({
           }}
         >
           {t('ftp.new')}
+        </button>
+        <button
+          onClick={() => {
+            setIsNew(true);
+            setNewKind('webdav');
+            setIsEditing(true);
+          }}
+        >
+          {t('webdav.new')}
         </button>
         <button
           onClick={() => {
@@ -556,6 +567,14 @@ export const SftpPanel = ({
             onClose={() => setIsEditing(false)}
             errorKey={errorKey}
           />
+        ) : (isNew ? newKind === 'webdav' : selectedProfile?.kind === 'webdav') ? (
+          <WebDavConnectionForm
+            profile={!isNew && selectedProfile?.kind === 'webdav' ? selectedProfile : undefined}
+            run={run}
+            runLogin={run}
+            onClose={() => setIsEditing(false)}
+            errorKey={errorKey}
+          />
         ) : (isNew ? newKind === 'mailru' : selectedProfile?.kind === 'mailru') ? (
           <MailruConnectionForm
             profile={!isNew && selectedProfile?.kind === 'mailru' ? selectedProfile : undefined}
@@ -616,7 +635,7 @@ export const SftpPanel = ({
                   .filter((item) => item.workspaceId !== workspaceId && item.state === 'connected')
                   .map((item) => (
                     <option key={item.workspaceId} value={item.workspaceId}>
-                      {item.kind?.toUpperCase()} · {item.name} · {item.workspaceId}
+                      {item.kind && protocolName(item.kind)} · {item.name} · {item.workspaceId}
                     </option>
                   ))}
               </select>

@@ -88,6 +88,22 @@ export const resources = {
         loginHint:
           'Sign in in your system browser to access this Disk. Your Yandex password is never entered in OpenSCP.',
       },
+      webdav: {
+        profile: 'WebDAV connection',
+        new: 'New WebDAV connection',
+        url: 'WebDAV URL',
+        serverUrl: 'Nextcloud URL',
+        browserMode: 'System browser (Nextcloud)',
+        browserUnsupported:
+          'This server does not offer Nextcloud browser sign-in at this address. Check the Nextcloud URL or choose Username and password.',
+        passwordMode: 'Username and password',
+        passwordHint: 'For Nextcloud, use an app password from your personal security settings.',
+        openBrowser: 'Open browser',
+        waiting: 'Complete sign-in in your browser and grant access to OpenSCP.',
+        cancelLogin: 'Cancel sign-in',
+        account: 'Account: {{username}}',
+        signInAgain: 'Edit this connection and choose Open browser to sign in again.',
+      },
       mailru: {
         name: 'Mail.ru Cloud',
         profile: 'Mail.ru Cloud connection',
@@ -573,6 +589,24 @@ export const resources = {
         new: 'Новый FTP',
         insecureWarning:
           'Незашифрованный FTP передаёт пароль, имена и содержимое файлов без шифрования. Используйте его только с доверенными сервером и сетью.',
+      },
+      webdav: {
+        profile: 'Подключение WebDAV',
+        new: 'Новое подключение WebDAV',
+        url: 'Адрес WebDAV',
+        serverUrl: 'Адрес Nextcloud',
+        browserMode: 'Через браузер (Nextcloud)',
+        browserUnsupported:
+          'По этому адресу недоступен вход через браузер Nextcloud. Проверьте адрес Nextcloud или выберите «Логин и пароль».',
+        passwordMode: 'Логин и пароль',
+        passwordHint:
+          'Для Nextcloud используйте пароль приложения из личных настроек безопасности.',
+        openBrowser: 'Открыть браузер',
+        waiting: 'Завершите вход в браузере и разрешите доступ для OpenSCP.',
+        cancelLogin: 'Отменить вход',
+        account: 'Учётная запись: {{username}}',
+        signInAgain:
+          'Откройте настройки этого подключения и нажмите «Открыть браузер», чтобы войти повторно.',
       },
       mailru: {
         name: 'Облако Mail.ru',

@@ -26,6 +26,7 @@ import {
   copyRequest,
   directoryName,
   protocolIcon,
+  protocolName,
   type FileTransferRequest,
   type PaneLocation,
   type PaneSide,
@@ -534,7 +535,7 @@ export const FilePane = ({
           <span className="source-state">
             {kind === 'local'
               ? t('ui.local')
-              : `${kind === 'mailru' ? t('mailru.name') : kind === 'google' ? t('google.name') : kind === 'yandex' ? t('yandex.name') : kind.toUpperCase()} · ${t(
+              : `${kind === 'mailru' ? t('mailru.name') : kind === 'google' ? t('google.name') : kind === 'yandex' ? t('yandex.name') : protocolName(kind)} · ${t(
                   session?.connectionStage
                     ? `connections.stages.${session.connectionStage}`
                     : `connections.states.${session?.state}`,
@@ -665,6 +666,12 @@ export const FilePane = ({
             </strong>
             {session.connectionErrorKey ? (
               <span className="inline-error">{t(session.connectionErrorKey)}</span>
+            ) : null}
+            {hostProfile?.kind === 'webdav' &&
+            hostProfile.authentication.method === 'browser' &&
+            (session.connectionErrorKey === 'errors.security.authenticationFailed' ||
+              session.connectionErrorKey === 'errors.security.credentialRequired') ? (
+              <span>{t('webdav.signInAgain')}</span>
             ) : null}
             {session.state === 'connecting' ? (
               <button
