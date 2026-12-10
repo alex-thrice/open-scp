@@ -344,6 +344,7 @@ export class WorkspaceService {
     };
   }
   public snapshot(): WorkspaceSnapshot {
+    const { profiles, hasUnsupportedProfiles } = this.store.readProfiles();
     const language = this.store.getSetting('language');
     const rememberPaths = this.shouldRememberPaths();
     const localHistory = rememberPaths
@@ -380,17 +381,14 @@ export class WorkspaceService {
           return rememberedPath ? [[workspaceId, rememberedPath]] : [];
         }),
       ),
-      profileFolders: this.store.folders(),
+      profileFolders: this.store.folders(profiles),
       profileGroups: Object.fromEntries(
-        this.store
-          .list()
-          .map((profile) => [profile.id, this.store.getSetting(`group:${profile.id}`) ?? '']),
+        profiles.map((profile) => [profile.id, this.store.getSetting(`group:${profile.id}`) ?? '']),
       ),
       recentPaths: Object.fromEntries(
-        this.store.list().map((profile) => [profile.id, this.recentPaths(profile.id)]),
+        profiles.map((profile) => [profile.id, this.recentPaths(profile.id)]),
       ),
-      cleanups: this.store
-        .list()
+      cleanups: profiles
         .filter((profile) => profile.kind === 's3')
         .map((profile) => ({
           profileId: profile.id,
@@ -405,12 +403,13 @@ export class WorkspaceService {
                 (this.hasActiveTransfers(workspaceId) || this.mutating.has(workspaceId)),
             ),
         ),
-      profiles: [...this.store.list()],
+      profiles,
+      hasUnsupportedProfiles,
       icloudRemotes: [...this.icloudRemotes],
       googleRemotes: [...this.googleRemotes],
       rcloneAvailable: this.rcloneAvailable,
       yandexOAuthConfigured: this.yandex.configured,
-      yandexAuthorizations: this.yandex.snapshots(),
+      yandexAuthorizations: this.yandex.snapshots(profiles),
       language: language === 'en' || language === 'ru' ? language : null,
       sessions: [...this.sessions].map(([workspaceId, provider]) => ({
         workspaceId,

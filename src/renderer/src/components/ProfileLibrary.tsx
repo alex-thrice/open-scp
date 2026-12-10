@@ -71,7 +71,12 @@ export const ProfileLibrary = ({
       <section className="profile-library">
         <div className="section-heading">
           <h3>{t('ui.profiles')}</h3>
-          <p>{t('ui.profilesHint')}</p>
+          {(!snapshot.hasUnsupportedProfiles || snapshot.profiles.length > 0) && (
+            <p>{t('ui.profilesHint')}</p>
+          )}
+          {snapshot.hasUnsupportedProfiles && (
+            <p role="status">{t('ui.unsupportedProfilesHidden')}</p>
+          )}
         </div>
         <div className="library-toolbar">
           <div className="button-group" role="group" aria-label={t('ui.exportImport')}>
@@ -322,7 +327,7 @@ export const ProfileLibrary = ({
               </details>
             );
           })}
-          {!snapshot.profiles.length && !folders.length ? (
+          {!snapshot.profiles.length && !folders.length && !snapshot.hasUnsupportedProfiles ? (
             <div className="empty-profiles">
               <Icon name="Plug" />
               <h3>{t('ui.emptyProfiles')}</h3>

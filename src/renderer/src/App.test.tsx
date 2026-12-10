@@ -1503,11 +1503,37 @@ describe('App', () => {
     expect(screen.getByText('Saved profiles')).toBeTruthy();
   });
 
+  it.each([true, false])(
+    'explains hidden connections when compatible profiles exist: %s',
+    async (hasVisibleProfiles) => {
+      statefulApi({
+        hasUnsupportedProfiles: true,
+        profiles: hasVisibleProfiles ? profiles : [],
+        profileFolders: [],
+        profileGroups: {},
+      });
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'Connections' }));
+      const library = within(screen.getByRole('dialog', { name: 'Connections' }));
+      expect(
+        await library.findByText(
+          /connections that this version of OpenSCP does not support are hidden/u,
+        ),
+      ).toBeTruthy();
+      expect(library.queryByText('No saved connections yet')).toBeNull();
+      expect(!!library.queryByRole('button', { name: 'Development' })).toBe(hasVisibleProfiles);
+      expect(library.getByRole('button', { name: 'Connection' })).toBeTruthy();
+    },
+  );
+
   it('groups creation actions, creates empty folders, and duplicates profiles into the editor', async () => {
     const workspace = statefulApi();
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Connections' }));
     const create = screen.getByRole('group', { name: 'Create connection or folder' });
+    expect(
+      screen.queryByText(/connections that this version of OpenSCP does not support are hidden/u),
+    ).toBeNull();
     expect(within(create).getByRole('button', { name: 'Connection' })).toBeTruthy();
     fireEvent.click(within(create).getByRole('button', { name: 'Folder' }));
     fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Empty folder' } });

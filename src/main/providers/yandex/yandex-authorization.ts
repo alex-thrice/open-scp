@@ -56,9 +56,8 @@ export class YandexAuthorization {
     const state = this.entries.get(id)?.state;
     return state === 'waiting' || state === 'exchanging';
   }
-  public snapshots() {
-    return this.store
-      .list()
+  public snapshots(profiles = this.store.list()) {
+    return profiles
       .filter((profile) => profile.kind === 'yandex')
       .map((profile) => {
         const entry = this.entries.get(profile.id);

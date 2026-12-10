@@ -321,6 +321,7 @@ export const workspaceSnapshotSchema = z.strictObject({
     .array(z.strictObject({ profileId: id, count: z.number().int().nonnegative() }))
     .optional(),
   profiles: z.array(connectionProfileSchema),
+  hasUnsupportedProfiles: z.boolean().optional(),
   icloudRemotes: z.array(icloudRemoteSchema).optional(),
   googleRemotes: z.array(icloudRemoteSchema).optional(),
   rcloneAvailable: z.boolean().optional(),

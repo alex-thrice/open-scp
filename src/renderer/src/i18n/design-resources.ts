@@ -41,6 +41,8 @@ export const designResources = {
     folderExists: 'A folder with this name already exists.',
     profiles: 'Saved profiles',
     profilesHint: 'Double-click a profile to open it in the active panel.',
+    unsupportedProfilesHidden:
+      'Saved connections that this version of OpenSCP does not support are hidden.',
     profileType: 'Connection type',
     profileGroup: 'Folder',
     ungrouped: 'Ungrouped',
@@ -111,6 +113,8 @@ export const designResources = {
     folderExists: 'Папка с таким названием уже существует.',
     profiles: 'Сохранённые профили',
     profilesHint: 'Двойной щелчок по профилю — открыть в активной панели.',
+    unsupportedProfilesHidden:
+      'Скрыты сохранённые подключения, которые эта версия OpenSCP не поддерживает.',
     profileType: 'Тип подключения',
     profileGroup: 'Папка',
     ungrouped: 'Без папки',
