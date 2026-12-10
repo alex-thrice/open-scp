@@ -3,6 +3,7 @@ import { profileDraftSchema } from '../ipc/workspace';
 import { s3ProfileDraftSchema } from './s3-profile';
 import { ftpProfileDraftSchema } from './ftp-profile';
 import { mailruProfileDraftSchema } from './mailru-profile';
+import { webDavProfileDraftSchema } from './webdav-profile';
 import { googleProfileDraftSchema } from './google-profile';
 import { yandexProfileDraftSchema } from './yandex-profile';
 import { icloudProfileDraftSchema } from './icloud-profile';
@@ -35,6 +36,11 @@ export const profileArchiveSchema = z.strictObject({
         z.strictObject({
           kind: z.literal('yandex'),
           profile: yandexProfileDraftSchema.refine((profile) => profile.id === null),
+          group: z.string().max(100),
+        }),
+        z.strictObject({
+          kind: z.literal('webdav'),
+          profile: webDavProfileDraftSchema.refine((profile) => profile.id === null),
           group: z.string().max(100),
         }),
         z.strictObject({

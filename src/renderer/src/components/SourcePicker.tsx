@@ -6,7 +6,7 @@ import type { WorkspaceSnapshot } from '@shared/ipc/workspace';
 import { isSshProfile } from '@shared/models/connection-profile';
 import type { ProviderKind } from '@shared/models/provider-path';
 import { Icon } from './Icon';
-import { protocolIcon } from './workspace-layout';
+import { protocolIcon, protocolName } from './workspace-layout';
 
 interface SourceItem {
   readonly id: string;
@@ -124,11 +124,13 @@ export const SourcePicker = ({
               ? item.host
               : item.kind === 'icloud' || item.kind === 'google'
                 ? `${item.remote}:`
-                : item.kind === 'mailru'
-                  ? item.username
-                  : item.kind === 'yandex'
-                    ? (item.accountName ?? t('yandex.name'))
-                    : item.bucket || item.endpoint || item.region,
+                : item.kind === 'webdav'
+                  ? item.url
+                  : item.kind === 'mailru'
+                    ? item.username
+                    : item.kind === 'yandex'
+                      ? (item.accountName ?? t('yandex.name'))
+                      : item.bucket || item.endpoint || item.region,
           kind: item.kind,
           image: undefined,
         })),
@@ -296,7 +298,7 @@ export const SourcePicker = ({
                                 ? t('icloud.name')
                                 : item.kind === 'mailru'
                                   ? t('mailru.name')
-                                  : item.kind.toUpperCase()}
+                                  : protocolName(item.kind)}
                           </span>
                         </button>
                       );

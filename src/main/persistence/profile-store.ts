@@ -10,6 +10,16 @@ import { CredentialService } from '../security/credential-service';
 import { ApplicationError } from '../ipc/application-error';
 import { applicationErrorCodes } from '@shared/errors/application-error';
 
+function readStoredProfile(metadata: string): ConnectionProfile | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(metadata);
+  } catch {
+    return undefined;
+  }
+  return connectionProfileSchema.safeParse(value).data;
+}
+
 export class ProfileStore {
   public constructor(
     public readonly database: DatabaseSync,
@@ -17,13 +27,30 @@ export class ProfileStore {
   ) {}
 
   public list(): readonly ConnectionProfile[] {
-    return this.database
-      .prepare('SELECT metadata FROM profiles ORDER BY id')
-      .all()
-      .map((row) => connectionProfileSchema.parse(JSON.parse(String(row.metadata))))
-      .sort((left, right) =>
-        left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: 'base' }),
-      );
+    return this.readProfiles().profiles;
+  }
+
+  public readProfiles() {
+    const profiles: ConnectionProfile[] = [];
+    let hasUnsupportedProfiles = false;
+    for (const row of this.database.prepare('SELECT metadata FROM profiles ORDER BY id').all()) {
+      const profile = readStoredProfile(String(row.metadata));
+      if (profile) profiles.push(profile);
+      else hasUnsupportedProfiles = true;
+    }
+    profiles.sort((left, right) =>
+      left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+    return { profiles, hasUnsupportedProfiles };
+  }
+
+  private editableMetadata(id: string): string | undefined {
+    const row = this.database.prepare('SELECT metadata FROM profiles WHERE id = ?').get(id);
+    if (!row) return undefined;
+    const metadata = String(row.metadata);
+    if (!readStoredProfile(metadata))
+      throw new ApplicationError(applicationErrorCodes.providerUnsupported);
+    return metadata;
   }
 
   public save(profile: ConnectionProfile, secret?: string): ConnectionProfile {
@@ -36,6 +63,7 @@ export class ProfileStore {
     }
     this.database.exec('BEGIN IMMEDIATE');
     try {
+      this.editableMetadata(validated.id);
       this.database
         .prepare(
           'INSERT INTO profiles (id, metadata) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET metadata=excluded.metadata',
@@ -88,6 +116,18 @@ export class ProfileStore {
   }
 
   public delete(id: string): void {
+    this.database.exec('BEGIN IMMEDIATE');
+    try {
+      this.editableMetadata(id);
+      this.deleteRows(id);
+      this.database.exec('COMMIT');
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  private deleteRows(id: string) {
     this.database.prepare('DELETE FROM profiles WHERE id = ?').run(id);
     this.database
       .prepare('DELETE FROM settings WHERE key IN (?, ?)')
@@ -95,9 +135,7 @@ export class ProfileStore {
   }
 
   public createRollbackPoint(id: string): () => void {
-    const metadata = this.database
-      .prepare('SELECT metadata FROM profiles WHERE id = ?')
-      .get(id)?.metadata;
+    const metadata = this.editableMetadata(id);
     const credentials = this.database
       .prepare('SELECT id, ciphertext FROM credentials WHERE profile_id = ?')
       .all(id)
@@ -110,7 +148,8 @@ export class ProfileStore {
     return () => {
       this.database.exec('BEGIN IMMEDIATE');
       try {
-        if (metadata === undefined) this.delete(id);
+        this.editableMetadata(id);
+        if (metadata === undefined) this.deleteRows(id);
         else {
           this.database
             .prepare(
@@ -145,13 +184,13 @@ export class ProfileStore {
     const row = this.database.prepare('SELECT value FROM settings WHERE key = ?').get(key);
     return row === undefined ? undefined : String(row.value);
   }
-  public folders(): string[] {
+  public folders(profiles = this.list()): string[] {
     const stored = JSON.parse(this.getSetting('profile-folders') ?? '[]') as string[];
     return [
       ...new Set(
         [
           ...stored,
-          ...this.list().map((profile) => this.getSetting(`group:${profile.id}`) ?? ''),
+          ...profiles.map((profile) => this.getSetting(`group:${profile.id}`) ?? ''),
         ].filter(Boolean),
       ),
     ].sort((left, right) => left.localeCompare(right));

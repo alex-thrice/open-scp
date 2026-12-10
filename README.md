@@ -78,9 +78,19 @@ before accepting it.
 | FTP                         | Address, username and password; plain FTP is unencrypted, FTPS is not supported |
 | S3 / compatible storage     | Region, bucket and access keys; a custom endpoint for services such as MinIO    |
 | Mail.ru Cloud               | Account email and an external application password with Cloud access            |
+| WebDAV                      | HTTPS WebDAV URL and credentials, or browser sign-in to Nextcloud               |
 | Yandex Disk                 | Sign in to your Yandex ID in your browser                                       |
 | Google Drive                | Separately installed rclone and a configured Google Drive remote                |
 | iCloud Drive — experimental | Separately installed rclone; account setup is available from OpenSCP            |
+
+For WebDAV, select **Username and password** and enter the full HTTPS WebDAV URL.
+For Nextcloud, you can enter the server address shown in the sync client
+settings, including any installation subdirectory. OpenSCP looks up your
+personal files folder. To specify that folder directly, copy the URL from
+**Files → Files settings → WebDAV**. Create an app password in **Personal
+settings → Security**. For browser sign-in, choose **System browser (Nextcloud)**,
+enter the same server address and approve access in your browser. Click **Test
+connection** and save the profile.
 
 Google Drive uses a connection you configure in rclone with your own OAuth client.
 See the [Google Drive guide](docs/user/google.md) for setup and limitations.

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { ConnectionProfile } from './connection-profile';
 import { mailruPathSchema } from './mailru-profile';
+import { webDavAuthModeSchema, webDavUrlSchema, webDavUsernameSchema } from './webdav-profile';
+import { absoluteRemotePathSchema } from './absolute-remote-path';
 import { googleProfileDraftSchema } from './google-profile';
 import { yandexPathSchema } from './yandex-profile';
 import { icloudProfileDraftSchema } from './icloud-profile';
@@ -11,6 +13,19 @@ const secretReference = z.strictObject({
 });
 export const connectionProfileSchema = z
   .discriminatedUnion('kind', [
+    z
+      .strictObject({
+        id: z.uuid(),
+        name: z.string().trim().min(1).max(200),
+        kind: z.literal('webdav'),
+        url: webDavUrlSchema,
+        username: webDavUsernameSchema,
+        serverUrl: webDavUrlSchema.optional(),
+        initialDirectory: absoluteRemotePathSchema.optional(),
+        timeout: z.number().int().min(1000).max(120000).optional(),
+        authentication: z.strictObject({ method: webDavAuthModeSchema, secret: secretReference }),
+      })
+      .refine((p) => (p.authentication.method === 'browser') === (p.serverUrl !== undefined)),
     icloudProfileDraftSchema.omit({ id: true }).extend({
       id: z.string().uuid(),
       kind: z.literal('icloud'),
@@ -111,6 +126,15 @@ export const connectionProfileSchema = z
     }),
   ])
   .transform((profile): ConnectionProfile => {
+    if (profile.kind === 'webdav') {
+      const { serverUrl, initialDirectory, timeout, ...required } = profile;
+      return {
+        ...required,
+        ...(serverUrl === undefined ? {} : { serverUrl }),
+        ...(initialDirectory === undefined ? {} : { initialDirectory }),
+        ...(timeout === undefined ? {} : { timeout }),
+      };
+    }
     if (profile.kind === 'google')
       return {
         id: profile.id,

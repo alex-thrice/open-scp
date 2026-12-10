@@ -8,6 +8,7 @@ const providerPath = z.discriminatedUnion('provider', [
   z.strictObject({ provider: z.literal('google'), path: z.string().min(1) }),
   z.strictObject({ provider: z.literal('yandex'), path: z.string().min(1) }),
   z.strictObject({ provider: z.literal('mailru'), path: z.string().min(1) }),
+  z.strictObject({ provider: z.literal('webdav'), path: z.string().min(1) }),
   z.strictObject({ provider: z.literal('ftp'), path: z.string().min(1) }),
   z.strictObject({ provider: z.literal('local'), path: z.string().min(1) }),
   z.strictObject({ provider: z.enum(['scp', 'sftp']), path: z.string().min(1) }),

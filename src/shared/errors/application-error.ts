@@ -21,6 +21,7 @@ export const applicationErrorCodes = {
   hostKeyChanged: 'HOST_KEY_CHANGED',
   authenticationFailed: 'AUTHENTICATION_FAILED',
   mailruWebdavAccessDenied: 'MAILRU_WEBDAV_ACCESS_DENIED',
+  webdavEndpointNotFound: 'WEBDAV_ENDPOINT_NOT_FOUND',
   connectionFailed: 'CONNECTION_FAILED',
   scpServerUnsupported: 'SCP_SERVER_UNSUPPORTED',
   externalApplicationFailed: 'EXTERNAL_APPLICATION_FAILED',
@@ -105,6 +106,10 @@ const safeErrors = {
   [applicationErrorCodes.mailruWebdavAccessDenied]: {
     code: applicationErrorCodes.mailruWebdavAccessDenied,
     messageKey: 'errors.mailru.webdavAccessDenied',
+  },
+  [applicationErrorCodes.webdavEndpointNotFound]: {
+    code: applicationErrorCodes.webdavEndpointNotFound,
+    messageKey: 'errors.webdav.endpointNotFound',
   },
   [applicationErrorCodes.providerQuotaExceeded]: {
     code: applicationErrorCodes.providerQuotaExceeded,

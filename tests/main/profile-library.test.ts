@@ -10,6 +10,7 @@ import { Diagnostics } from '../../src/main/security/diagnostics';
 import { WorkspaceService } from '../../src/main/sessions/workspace-service';
 import { ApplicationError } from '../../src/main/ipc/application-error';
 import { applicationErrorCodes } from '../../src/shared/errors/application-error';
+import { workspaceResultSchema } from '../../src/shared/ipc/workspace';
 
 const setup = () => {
   const database = openDatabase(':memory:');
@@ -22,6 +23,89 @@ const setup = () => {
   return { database, store, credentials };
 };
 describe('profile library and safe diagnostics', () => {
+  it.each(['future-protocol', 'sftp', 'malformed-json'])(
+    'keeps incompatible %s metadata and credentials when managing supported connections',
+    async (kind) => {
+      const { database, store, credentials } = setup();
+      const hiddenId = randomUUID();
+      const secretId = randomUUID();
+      const futureProfile = {
+        id: hiddenId,
+        name: 'Future format',
+        kind,
+        host: 'future.example.test',
+        port: 22,
+        username: 'test',
+        authentication: {
+          method: 'future-sign-in',
+          secret: { id: secretId, storage: 'safe-storage' },
+        },
+      };
+      const metadata = kind === 'malformed-json' ? '{' : JSON.stringify(futureProfile, null, 2);
+      const ciphertext = Uint8Array.from([0, 29, 190, 255]);
+      database.prepare('INSERT INTO profiles VALUES (?, ?)').run(hiddenId, metadata);
+      database
+        .prepare('INSERT INTO credentials VALUES (?, ?, ?)')
+        .run(secretId, hiddenId, ciphertext);
+      const service = new WorkspaceService(
+        store,
+        credentials,
+        async () => [],
+        async () => null,
+      );
+      try {
+        const result = await service.execute({ action: 'snapshot' });
+        expect(workspaceResultSchema.parse(result).snapshot).toMatchObject({
+          profiles: [],
+          hasUnsupportedProfiles: true,
+        });
+        const profile = {
+          id: randomUUID(),
+          name: 'Supported server',
+          host: 'ftp.example.test',
+          port: 21,
+          username: 'test',
+          initialDirectory: '/',
+          timeout: 10000,
+        };
+        await service.execute({ action: 'save-ftp-profile', profile });
+        const updated = await service.execute({
+          action: 'save-ftp-profile',
+          profile: { ...profile, name: 'Renamed' },
+        });
+        expect(updated.snapshot.profiles.map((entry) => entry.name)).toEqual(['Renamed']);
+        expect(updated.snapshot.hasUnsupportedProfiles).toBe(true);
+        const exported = await service.execute({ action: 'export-profiles' });
+        expect(JSON.parse(exported.document ?? '')).toMatchObject({
+          profiles: [{ kind: 'ftp', profile: { name: 'Renamed' } }],
+        });
+        const unsupported = { code: applicationErrorCodes.providerUnsupported };
+        await expect(
+          service.execute({ action: 'begin-profile-edit', profileId: hiddenId }),
+        ).rejects.toMatchObject(unsupported);
+        await expect(
+          service.execute({
+            action: 'save-ftp-profile',
+            profile: { ...profile, id: hiddenId },
+          }),
+        ).rejects.toMatchObject(unsupported);
+        await expect(
+          service.execute({ action: 'delete-profile', profileId: hiddenId }),
+        ).rejects.toMatchObject(unsupported);
+        const deleted = await service.execute({ action: 'delete-profile', profileId: profile.id });
+        expect(deleted.snapshot).toMatchObject({ profiles: [], hasUnsupportedProfiles: true });
+        expect(database.prepare('SELECT id, metadata FROM profiles').all()).toEqual([
+          { id: hiddenId, metadata },
+        ]);
+        expect(
+          database.prepare('SELECT id, profile_id, ciphertext FROM credentials').all(),
+        ).toEqual([{ id: secretId, profile_id: hiddenId, ciphertext }]);
+      } finally {
+        service.dispose();
+        database.close();
+      }
+    },
+  );
   it('persists appearance and empty connection folders and merges archives without secrets', async () => {
     const { database, store, credentials } = setup();
     const service = new WorkspaceService(

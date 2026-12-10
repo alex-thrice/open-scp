@@ -5,6 +5,11 @@ import { s3ProfileDraftSchema } from '@shared/models/s3-profile';
 import { ftpProfileDraftSchema } from '@shared/models/ftp-profile';
 import { mailruProfileDraftSchema } from '@shared/models/mailru-profile';
 import {
+  webDavProfileDraftSchema,
+  webDavUrlSchema,
+  webDavUsernameSchema,
+} from '@shared/models/webdav-profile';
+import {
   icloudConfigurationResultSchema,
   icloudProfileDraftSchema,
   icloudRemoteSchema,
@@ -55,6 +60,28 @@ export const profileDraftSchema = z.strictObject({
 });
 export type ProfileDraft = z.infer<typeof profileDraftSchema>;
 export const workspaceRequestSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('webdav-login'),
+    profileId: z.uuid().nullable(),
+    requestId: z.uuid(),
+    serverUrl: webDavUrlSchema,
+  }),
+  z.strictObject({ action: z.literal('webdav-login-cancel'), requestId: z.uuid() }),
+  z
+    .strictObject({
+      action: z.literal('save-webdav-profile'),
+      profile: webDavProfileDraftSchema,
+      password: z
+        .string()
+        .min(1)
+        .max(65536)
+        .regex(/^[^\0\r\n]+$/u)
+        .optional(),
+      webdavCredentialId: z.uuid().optional(),
+    })
+    .refine((r) =>
+      r.profile.authMode === 'password' ? !r.webdavCredentialId : r.password === undefined,
+    ),
   z.strictObject({ action: z.literal('save-icloud-profile'), profile: icloudProfileDraftSchema }),
   z.strictObject({
     action: z.literal('start-icloud-configuration'),
@@ -294,6 +321,7 @@ export const workspaceSnapshotSchema = z.strictObject({
     .array(z.strictObject({ profileId: id, count: z.number().int().nonnegative() }))
     .optional(),
   profiles: z.array(connectionProfileSchema),
+  hasUnsupportedProfiles: z.boolean().optional(),
   icloudRemotes: z.array(icloudRemoteSchema).optional(),
   googleRemotes: z.array(icloudRemoteSchema).optional(),
   rcloneAvailable: z.boolean().optional(),
@@ -313,7 +341,9 @@ export const workspaceSnapshotSchema = z.strictObject({
     z.strictObject({
       workspaceId: id,
       profileId: id,
-      kind: z.enum(['ftp', 'google', 'icloud', 'mailru', 'scp', 'sftp', 's3', 'yandex']).optional(),
+      kind: z
+        .enum(['ftp', 'google', 'icloud', 'mailru', 'scp', 'sftp', 's3', 'webdav', 'yandex'])
+        .optional(),
       name: z.string(),
       state: z.enum(['connected', 'connecting', 'disconnected', 'disconnecting', 'failed']),
       connectionStage: z
@@ -401,6 +431,9 @@ export const workspaceSnapshotSchema = z.strictObject({
 });
 export type WorkspaceSnapshot = z.infer<typeof workspaceSnapshotSchema>;
 export const workspaceResultSchema = z.strictObject({
+  webdavLogin: z
+    .strictObject({ url: webDavUrlSchema, username: webDavUsernameSchema, credentialId: z.uuid() })
+    .optional(),
   icloudConfiguration: icloudConfigurationResultSchema.optional(),
   connectionTest: z
     .discriminatedUnion('status', [

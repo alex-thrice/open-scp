@@ -5,7 +5,7 @@ import { isSshProfile } from '@shared/models/connection-profile';
 import { Dialog } from './Dialog';
 import { ConnectionEditor } from './ConnectionEditor';
 import { Icon } from './Icon';
-import { protocolIcon } from './workspace-layout';
+import { protocolIcon, protocolName } from './workspace-layout';
 import type { WorkspaceRunner } from './useWorkspaceService';
 
 export const ProfileLibrary = ({
@@ -71,7 +71,12 @@ export const ProfileLibrary = ({
       <section className="profile-library">
         <div className="section-heading">
           <h3>{t('ui.profiles')}</h3>
-          <p>{t('ui.profilesHint')}</p>
+          {(!snapshot.hasUnsupportedProfiles || snapshot.profiles.length > 0) && (
+            <p>{t('ui.profilesHint')}</p>
+          )}
+          {snapshot.hasUnsupportedProfiles && (
+            <p role="status">{t('ui.unsupportedProfilesHidden')}</p>
+          )}
         </div>
         <div className="library-toolbar">
           <div className="button-group" role="group" aria-label={t('ui.exportImport')}>
@@ -269,11 +274,13 @@ export const ProfileLibrary = ({
                               ? item.remote
                                 ? `${item.remote}:`
                                 : t('google.chooseRemote')
-                              : item.kind === 'mailru'
-                                ? item.username
-                                : item.kind === 'yandex'
-                                  ? (item.accountName ?? t('yandex.signedOut'))
-                                  : item.bucket || item.endpoint || item.region}
+                              : item.kind === 'webdav'
+                                ? item.url
+                                : item.kind === 'mailru'
+                                  ? item.username
+                                  : item.kind === 'yandex'
+                                    ? (item.accountName ?? t('yandex.signedOut'))
+                                    : item.bucket || item.endpoint || item.region}
                         </small>
                       </button>
                       <span className="protocol-label">
@@ -283,7 +290,7 @@ export const ProfileLibrary = ({
                             ? t('mailru.name')
                             : item.kind === 'yandex' || item.kind === 'google'
                               ? t(item.kind === 'google' ? 'google.name' : 'yandex.name')
-                              : item.kind.toUpperCase()}
+                              : protocolName(item.kind)}
                       </span>
                       <button
                         className="icon-button"
@@ -320,7 +327,7 @@ export const ProfileLibrary = ({
               </details>
             );
           })}
-          {!snapshot.profiles.length && !folders.length ? (
+          {!snapshot.profiles.length && !folders.length && !snapshot.hasUnsupportedProfiles ? (
             <div className="empty-profiles">
               <Icon name="Plug" />
               <h3>{t('ui.emptyProfiles')}</h3>

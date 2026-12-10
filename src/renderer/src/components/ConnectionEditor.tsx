@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { isSshProfile, type ConnectionProfile } from '@shared/models/connection-profile';
 import type { WorkspaceResult, WorkspaceSnapshot } from '@shared/ipc/workspace';
 import { ConnectionForm } from './ConnectionForm';
+import { WebDavConnectionForm } from './WebDavConnectionForm';
 import { S3ConnectionForm } from './S3ConnectionForm';
 import { FtpConnectionForm } from './FtpConnectionForm';
 import { MailruConnectionForm } from './MailruConnectionForm';
@@ -70,6 +71,7 @@ export const ConnectionEditor = ({
         request.action === 'save-s3-profile' ||
         request.action === 'save-ftp-profile' ||
         request.action === 'save-mailru-profile' ||
+        request.action === 'save-webdav-profile' ||
         request.action === 'save-yandex-profile' ||
         request.action === 'save-google-profile'
       ) {
@@ -120,6 +122,7 @@ export const ConnectionEditor = ({
           <option value="scp">SCP</option>
           <option value="s3">S3</option>
           <option value="ftp">FTP</option>
+          <option value="webdav">WebDAV</option>
           <option value="mailru">{t('mailru.name')}</option>
           <option value="yandex">{t('yandex.name')}</option>
           <option value="google">{t('google.name')}</option>
@@ -171,6 +174,19 @@ export const ConnectionEditor = ({
       initialName={nameDraft}
       profile={profile?.kind === 's3' ? profile : undefined}
       run={execute}
+      onClose={() => void finish('cancel')}
+      onConfirm={() => void finish('ok')}
+      errorKey={errorKey}
+      editorControls={editorControls}
+      afterSave={afterSave}
+    />
+  ) : kind === 'webdav' ? (
+    <WebDavConnectionForm
+      initialName={nameDraft}
+      profile={profile?.kind === 'webdav' ? profile : undefined}
+      profileId={profileId.current}
+      run={execute}
+      runLogin={run}
       onClose={() => void finish('cancel')}
       onConfirm={() => void finish('ok')}
       errorKey={errorKey}

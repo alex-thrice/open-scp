@@ -335,7 +335,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connections' }));
     fireEvent.click(screen.getByRole('button', { name: 'Connection' }));
     fireEvent.change(screen.getByLabelText('Profile name'), { target: { value: 'My connection' } });
-    for (const kind of ['ftp', 's3', 'mailru', 'yandex', 'google', 'sftp']) {
+    for (const kind of ['ftp', 's3', 'mailru', 'webdav', 'yandex', 'google', 'sftp']) {
       fireEvent.change(screen.getByLabelText('Connection type'), { target: { value: kind } });
       expect(screen.getByLabelText<HTMLInputElement>('Profile name').value).toBe('My connection');
     }
@@ -1462,6 +1462,7 @@ describe('App', () => {
       'SCP',
       'S3',
       'FTP',
+      'WebDAV',
       'Mail.ru Cloud',
       'Yandex Disk',
       'Google Drive',
@@ -1477,6 +1478,11 @@ describe('App', () => {
     fireEvent.change(screen.getByLabelText('Connection type'), { target: { value: 'ftp' } });
     expect(screen.getByText(/Unencrypted FTP sends the password/u)).toBeTruthy();
     expect((screen.getByLabelText('Port') as HTMLInputElement).value).toBe('21');
+    fireEvent.change(screen.getByLabelText('Connection type'), { target: { value: 'webdav' } });
+    expect(screen.getByLabelText('WebDAV URL')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Authentication'), { target: { value: 'browser' } });
+    expect(screen.getByLabelText('Nextcloud URL')).toBeTruthy();
+    expect(screen.queryByLabelText('Password')).toBeNull();
     fireEvent.change(screen.getByLabelText('Connection type'), { target: { value: 'mailru' } });
     expect(screen.getByLabelText('Mail account email')).toBeTruthy();
     expect(screen.getByLabelText('App password')).toBeTruthy();
@@ -1497,11 +1503,37 @@ describe('App', () => {
     expect(screen.getByText('Saved profiles')).toBeTruthy();
   });
 
+  it.each([true, false])(
+    'explains hidden connections when compatible profiles exist: %s',
+    async (hasVisibleProfiles) => {
+      statefulApi({
+        hasUnsupportedProfiles: true,
+        profiles: hasVisibleProfiles ? profiles : [],
+        profileFolders: [],
+        profileGroups: {},
+      });
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'Connections' }));
+      const library = within(screen.getByRole('dialog', { name: 'Connections' }));
+      expect(
+        await library.findByText(
+          /connections that this version of OpenSCP does not support are hidden/u,
+        ),
+      ).toBeTruthy();
+      expect(library.queryByText('No saved connections yet')).toBeNull();
+      expect(!!library.queryByRole('button', { name: 'Development' })).toBe(hasVisibleProfiles);
+      expect(library.getByRole('button', { name: 'Connection' })).toBeTruthy();
+    },
+  );
+
   it('groups creation actions, creates empty folders, and duplicates profiles into the editor', async () => {
     const workspace = statefulApi();
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Connections' }));
     const create = screen.getByRole('group', { name: 'Create connection or folder' });
+    expect(
+      screen.queryByText(/connections that this version of OpenSCP does not support are hidden/u),
+    ).toBeNull();
     expect(within(create).getByRole('button', { name: 'Connection' })).toBeTruthy();
     fireEvent.click(within(create).getByRole('button', { name: 'Folder' }));
     fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Empty folder' } });

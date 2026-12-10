@@ -26,8 +26,10 @@ export const workspaceIds = (workspaceId: string): readonly string[] => [
   panelId(workspaceId, 'right'),
 ];
 export const workspaceOf = (id: string): string => id.replace(/:(left|right)$/u, '');
+export const protocolName = (kind: PaneLocation['kind']): string =>
+  kind === 'webdav' ? 'WebDAV' : kind.toUpperCase();
 export const protocolIcon = (kind: PaneLocation['kind']): IconName =>
-  kind === 'icloud'
+  kind === 'icloud' || kind === 'webdav'
     ? 'Cloud'
     : kind === 'google'
       ? 'GoogleDrive'

@@ -74,7 +74,16 @@ test('local file manager, saved themes, grouped profiles and the S3 editor', asy
     await expect(form.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
     await expect(
       form.getByLabel('Connection type').locator('option:not([value="icloud"])'),
-    ).toHaveText(['SFTP', 'SCP', 'S3', 'FTP', 'Mail.ru Cloud', 'Yandex Disk', 'Google Drive']);
+    ).toHaveText([
+      'SFTP',
+      'SCP',
+      'S3',
+      'FTP',
+      'WebDAV',
+      'Mail.ru Cloud',
+      'Yandex Disk',
+      'Google Drive',
+    ]);
     await page.screenshot({ path: test.info().outputPath('s3-editor-dark.png') });
     await finishProfile(page, form);
     await page.getByRole('button', { name: 'Connections', exact: true }).click();
