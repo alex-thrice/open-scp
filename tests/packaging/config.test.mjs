@@ -86,9 +86,16 @@ test('entitlements grant only JIT; Linux installer does not introduce sandbox by
   const install = await readFile('build-resources/linux-after-install.sh', 'utf8');
   assert.doesNotMatch(install, /--no-sandbox|chmod 4755|sysctl/);
 });
-test('tag pushes run only the release workflow and publish updater metadata', async () => {
+test('version tags run release packaging and Enterprise checks', async () => {
   const ci = await readFile('.github/workflows/ci.yml', 'utf8');
   assert.match(ci, /push:\r?\n\s+branches:\r?\n\s+- '\*\*'/u);
+  const enterprise = await readFile('.github/workflows/enterprise.yml', 'utf8');
+  const triggers = /^on:\r?\n([\s\S]*?)(?=^permissions:)/mu.exec(enterprise)?.[1];
+  assert.deepEqual(triggers?.trimEnd().split(/\r?\n/u), [
+    '  push:',
+    '    tags:',
+    "      - 'v[0-9]+.[0-9]+.[0-9]+'",
+  ]);
   const packages = await readFile('.github/workflows/packages.yml', 'utf8');
   assert.match(packages, /release\/latest\*\.yml/u);
   assert.match(packages, /release\/\*\.blockmap/u);

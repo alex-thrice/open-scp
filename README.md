@@ -150,7 +150,8 @@ and a demo setup that uses published images. [Docker Compose guide (Russian)](do
 Admin exposes Prometheus metrics and health checks and includes an importable
 Grafana dashboard. [Monitoring guide (Russian)](docs/user/admin-monitoring.ru.md)
 
-CI builds the three application images for `linux/amd64` and validates the Helm chart.
+CI builds the three application images for `linux/amd64` on branch pushes. Enterprise
+checks validate Helm and run the integration suite when a `vX.Y.Z` tag is pushed.
 [Docker image builds](.github/workflows/ci.yml) · [Helm checks](.github/workflows/enterprise.yml)
 
 ## For contributors

@@ -115,6 +115,6 @@ kubectl -n openscp get services,ingresses
 
 ## Сборки в CI
 
-[Основной workflow CI](../../.github/workflows/ci.yml) собирает для `linux/amd64` образы Web, Admin API и Admin UI из `Dockerfile.web`, `Dockerfile.admin-api` и `Dockerfile.admin-ui`. [Проверка Enterprise](../../.github/workflows/enterprise.yml) запускает проверки Helm для chart и примера values.
+[Основной workflow CI](../../.github/workflows/ci.yml) собирает для `linux/amd64` образы Web, Admin API и Admin UI из `Dockerfile.web`, `Dockerfile.admin-api` и `Dockerfile.admin-ui`. [Проверка Enterprise](../../.github/workflows/enterprise.yml) при отправке тега `vX.Y.Z` проверяет Helm-чарт и пример values и запускает сквозные тесты Enterprise.
 
 Для каждого развёртывания опубликуйте использованные образы и теги в доступном кластерам реестре по своей процедуре релиза. Сборка образов в CI и публикация в реестр выполняются отдельно. Существующий ручной сценарий публикации тестового Web обслуживает только этот образ.

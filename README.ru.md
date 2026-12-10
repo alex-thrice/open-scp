@@ -151,7 +151,8 @@ Helm разворачивает Web, Admin API и Admin UI с внешними P
 Для Admin доступны метрики Prometheus, проверки живости и готовности и готовый
 дашборд Grafana. [Руководство по мониторингу](docs/user/admin-monitoring.ru.md)
 
-CI собирает три образа для `linux/amd64` и проверяет Helm-чарт.
+CI собирает три образа для `linux/amd64` при push в ветку. Проверки Helm и сквозной
+прогон Enterprise запускаются при отправке тега `vX.Y.Z`.
 [Сборки Docker-образов](.github/workflows/ci.yml) · [Проверки Helm](.github/workflows/enterprise.yml)
 
 ## Для разработчиков
