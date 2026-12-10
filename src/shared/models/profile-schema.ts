@@ -46,7 +46,7 @@ export const connectionProfileSchema = z
     z.strictObject({
       id: z.string().uuid(),
       name: z.string().trim().min(1).max(200),
-      kind: z.literal('sftp'),
+      kind: z.enum(['scp', 'sftp']),
       host: z.string().trim().min(1).max(253),
       port: z.number().int().min(1).max(65535),
       username: z.string().min(1).max(200),

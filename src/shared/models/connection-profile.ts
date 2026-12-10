@@ -22,16 +22,25 @@ export type SftpAuthentication =
       readonly privateKeyPath: string;
     };
 
-export interface SftpConnectionProfile extends BaseConnectionProfile {
+interface SshProfileFields extends BaseConnectionProfile {
   readonly initialDirectory?: string;
   readonly timeout?: number;
   readonly keepalive?: number;
   readonly authentication: SftpAuthentication;
   readonly host: string;
-  readonly kind: 'sftp';
   readonly port: number;
   readonly username: string;
 }
+
+export interface SftpConnectionProfile extends SshProfileFields {
+  readonly kind: 'sftp';
+}
+
+export interface ScpConnectionProfile extends SshProfileFields {
+  readonly kind: 'scp';
+}
+
+export type SshConnectionProfile = ScpConnectionProfile | SftpConnectionProfile;
 
 export interface FtpConnectionProfile extends BaseConnectionProfile {
   readonly initialDirectory?: string;
@@ -74,8 +83,12 @@ export type ConnectionProfile =
   | ICloudConnectionProfile
   | MailruConnectionProfile
   | S3ConnectionProfile
-  | SftpConnectionProfile
+  | SshConnectionProfile
   | YandexConnectionProfile;
+
+export const isSshProfile = (
+  profile: ConnectionProfile | undefined,
+): profile is SshConnectionProfile => profile?.kind === 'scp' || profile?.kind === 'sftp';
 
 export interface YandexConnectionProfile extends BaseConnectionProfile {
   readonly kind: 'yandex';

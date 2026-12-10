@@ -19,7 +19,7 @@ export const expectSourceIndicatorAtEnd = async (panel: Locator) => {
 
 export const newConnection = async (
   page: Page,
-  kind: 'google' | 'ftp' | 'mailru' | 'sftp' | 's3' | 'yandex',
+  kind: 'google' | 'ftp' | 'mailru' | 'scp' | 'sftp' | 's3' | 'yandex',
 ) => {
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
   await page.getByRole('button', { name: 'Connection', exact: true }).click();
@@ -27,7 +27,7 @@ export const newConnection = async (
   await form.getByLabel('Connection type').selectOption(kind);
   if (kind === 'mailru')
     return page.getByRole('dialog', { name: 'Mail.ru Cloud connection', exact: true });
-  if (kind === 'sftp') {
+  if (kind === 'sftp' || kind === 'scp') {
     await form.getByLabel('Authentication').selectOption('password');
     await form.getByText('Advanced', { exact: true }).click();
   } else if (kind === 'ftp') await form.getByText('Advanced', { exact: true }).click();

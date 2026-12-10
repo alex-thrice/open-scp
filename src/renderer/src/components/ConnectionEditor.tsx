@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ConnectionProfile } from '@shared/models/connection-profile';
+import { isSshProfile, type ConnectionProfile } from '@shared/models/connection-profile';
 import type { WorkspaceResult, WorkspaceSnapshot } from '@shared/ipc/workspace';
 import { ConnectionForm } from './ConnectionForm';
 import { S3ConnectionForm } from './S3ConnectionForm';
@@ -117,6 +117,7 @@ export const ConnectionEditor = ({
           }}
         >
           <option value="sftp">SFTP</option>
+          <option value="scp">SCP</option>
           <option value="s3">S3</option>
           <option value="ftp">FTP</option>
           <option value="mailru">{t('mailru.name')}</option>
@@ -201,7 +202,8 @@ export const ConnectionEditor = ({
   ) : (
     <ConnectionForm
       initialName={nameDraft}
-      profile={profile?.kind === 'sftp' ? profile : undefined}
+      kind={kind}
+      profile={isSshProfile(profile) ? profile : undefined}
       run={execute}
       onClose={() => void finish('cancel')}
       onConfirm={() => void finish('ok')}

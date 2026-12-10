@@ -2,6 +2,7 @@ import type { CSSProperties, UIEvent } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { LocalDirectoryEntry } from '@shared/ipc/contracts';
+import type { ProviderKind } from '@shared/models/provider-path';
 import { useTranslation } from 'react-i18next';
 import { formatSize, formatDate } from '../i18n/format';
 import { Icon } from './Icon';
@@ -23,7 +24,7 @@ export interface VirtualFileListProps {
   readonly dragSource?: {
     readonly workspaceId: string;
     readonly side: 'local' | 'remote';
-    readonly kind: 'google' | 'ftp' | 'icloud' | 'local' | 'mailru' | 's3' | 'sftp' | 'yandex';
+    readonly kind: ProviderKind;
   };
 }
 

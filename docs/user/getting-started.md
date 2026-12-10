@@ -44,11 +44,11 @@ do not require rclone.
    and install it or keep `putty.exe` in a permanent folder. If automatic detection
    fails, set **PuTTY executable path (Windows)**, for example
    `C:\Program Files\PuTTY\putty.exe`. This path applies only when PuTTY is selected.
-3. Save the setting, connect an SFTP panel, then choose **Open SSH terminal**.
+3. Save the setting, connect an SFTP or SCP panel, then choose **Open SSH terminal**.
    The selected client opens a separate window using the profile's server, port,
    username and compatible private key, starting in the panel's current folder.
 
-SFTP browsing and file transfers work independently of the external SSH client.
+SFTP and SCP browsing and file transfers work independently of the external SSH client.
 Passwords and key passphrases are not passed through command-line arguments;
 the terminal may prompt again. Each client verifies server keys in its own
 trusted-host store, so it may ask for fingerprint confirmation even after you have
@@ -78,10 +78,12 @@ the remaining conflicts in that operation.
 
 ## Connect a server or cloud drive
 
-Open **Connections → Connection**, choose the type and enter its settings. For SFTP,
+Open **Connections → Connection**, choose the type and enter its settings. For SFTP or SCP,
 enter the server and username, then choose a password, private key or SSH Agent.
 Verify a new server fingerprint through a trusted channel before accepting it.
 For cloud drives, follow the service's sign-in flow.
+
+See the [SCP guide](scp.md) for server requirements, profile setup and transfer behavior.
 
 Save the profile and select it from the source picker above the panel you want
 to connect. Saved profiles also open from **Connections**. Copying works just as
@@ -96,7 +98,7 @@ Service guides: [Mail.ru](mailru.md), [Yandex Disk](yandex.md),
 [Google Drive](google.md), [iCloud Drive](icloud.md). Yandex sign-in uses your
 existing account in your browser. Google requires a preconfigured rclone remote
 and your own OAuth client; iCloud also needs external rclone and is experimental.
-Plain FTP is unencrypted; FTPS and SCP are not supported.
+Plain FTP is unencrypted. FTPS is unavailable.
 
 ## Make it comfortable
 

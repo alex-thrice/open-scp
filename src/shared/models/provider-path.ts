@@ -1,5 +1,5 @@
 export type ProviderKind =
-  'ftp' | 'google' | 'icloud' | 'local' | 'mailru' | 's3' | 'sftp' | 'yandex';
+  'ftp' | 'google' | 'icloud' | 'local' | 'mailru' | 's3' | 'scp' | 'sftp' | 'yandex';
 
 export interface ICloudProviderPath {
   readonly path: string;
@@ -40,6 +40,11 @@ export interface SftpProviderPath {
   readonly provider: 'sftp';
 }
 
+export interface ScpProviderPath {
+  readonly path: string;
+  readonly provider: 'scp';
+}
+
 export interface S3ProviderPath {
   readonly bucket: string;
   readonly key: string;
@@ -53,6 +58,7 @@ export type ProviderPath =
   | LocalProviderPath
   | MailruProviderPath
   | S3ProviderPath
+  | ScpProviderPath
   | SftpProviderPath
   | YandexProviderPath;
 
@@ -67,13 +73,14 @@ export const createMailruProviderPath = (path: string): MailruProviderPath => ({
 });
 
 export const createRemoteProviderPath = (
-  provider: 'ftp' | 'google' | 'icloud' | 'mailru' | 'sftp' | 'yandex',
+  provider: 'ftp' | 'google' | 'icloud' | 'mailru' | 'scp' | 'sftp' | 'yandex',
   path: string,
 ):
   | FtpProviderPath
   | GoogleProviderPath
   | ICloudProviderPath
   | MailruProviderPath
+  | ScpProviderPath
   | SftpProviderPath
   | YandexProviderPath => ({
   provider,

@@ -145,7 +145,7 @@ export const importProfiles = (store: ProfileStore, content: string): number => 
         profile = {
           id,
           name: draft.name,
-          kind: 'sftp',
+          kind: entry.kind,
           host: draft.host,
           port: draft.port,
           username: draft.username,

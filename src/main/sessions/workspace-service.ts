@@ -9,14 +9,15 @@ import { fileDragRequestSchema, type FileDragRequest } from '@shared/ipc/file-dr
 import { ExternalDragService } from '../external/external-drag-service';
 import { randomUUID } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
-import type {
-  ConnectionProfile,
-  FtpConnectionProfile,
-  MailruConnectionProfile,
-  S3ConnectionProfile,
-  SftpConnectionProfile,
-  YandexConnectionProfile,
-  GoogleConnectionProfile,
+import {
+  isSshProfile,
+  type ConnectionProfile,
+  type FtpConnectionProfile,
+  type MailruConnectionProfile,
+  type S3ConnectionProfile,
+  type SshConnectionProfile,
+  type YandexConnectionProfile,
+  type GoogleConnectionProfile,
 } from '@shared/models/connection-profile';
 import type {
   WorkspaceRequest,
@@ -35,8 +36,11 @@ import { applicationErrorCodes, getSafeApplicationError } from '@shared/errors/a
 import { ApplicationError } from '../ipc/application-error';
 import { CredentialService } from '../security/credential-service';
 import { ProfileStore } from '../persistence/profile-store';
-import { SftpConnection, type SftpCredentials } from '../providers/sftp/sftp-connection';
+import type { SshCredentials } from '../providers/ssh/ssh-connection';
+import { SftpConnection } from '../providers/sftp/sftp-connection';
 import { SftpProvider } from '../providers/sftp/sftp-provider';
+import { ScpConnection } from '../providers/scp/scp-connection';
+import { ScpProvider } from '../providers/scp/scp-provider';
 import { FtpConnection, type FtpCredentials } from '../providers/ftp/ftp-connection';
 import { FtpProvider } from '../providers/ftp/ftp-provider';
 import { MailruConnection } from '../providers/mailru/mailru-connection';
@@ -98,7 +102,7 @@ export interface WorkspaceExternalActions {
   readonly openEditor?: (path: string, configuredPath: string | null) => Promise<void>;
   readonly openLocalFile?: (path: string) => Promise<void>;
   readonly openSshTerminal?: (
-    profile: SftpConnectionProfile,
+    profile: SshConnectionProfile,
     puttyPath: string | null,
     options: { readonly directory: string; readonly windowsClient: SshTerminalClient },
   ) => Promise<void>;
@@ -113,8 +117,12 @@ type RemoteProvider =
   | ICloudProvider
   | MailruProvider
   | S3Provider
+  | ScpProvider
   | SftpProvider
   | YandexProvider;
+
+const isSshProvider = (provider: RemoteProvider): provider is ScpProvider | SftpProvider =>
+  provider instanceof ScpProvider || provider instanceof SftpProvider;
 
 const readAppearance = (value: string | undefined) => {
   try {
@@ -220,7 +228,7 @@ export class WorkspaceService {
   >();
   private readonly pendingTestHosts = new Map<
     string,
-    { readonly profile: SftpConnectionProfile; readonly fingerprint: string }
+    { readonly profile: SshConnectionProfile; readonly fingerprint: string }
   >();
   private readonly diagnostics = new Diagnostics();
   public constructor(
@@ -401,7 +409,7 @@ export class WorkspaceService {
         name: this.profile(provider).name,
         kind: provider.kind,
         state: provider.connectionState,
-        ...(provider instanceof SftpProvider ||
+        ...(isSshProvider(provider) ||
         provider instanceof FtpProvider ||
         provider instanceof MailruProvider ||
         provider instanceof ICloudProvider ||
@@ -427,7 +435,7 @@ export class WorkspaceService {
               ...(provider instanceof FtpProvider ? { insecure: true } : {}),
             }
           : {}),
-        hostKey: provider instanceof SftpProvider ? (provider.connection.hostKey ?? null) : null,
+        hostKey: isSshProvider(provider) ? (provider.connection.hostKey ?? null) : null,
         ...(this.currentPaths.get(workspaceId)
           ? { currentPath: this.currentPaths.get(workspaceId) ?? '' }
           : {}),
@@ -535,6 +543,10 @@ export class WorkspaceService {
           this.externalActions.mailruEndpoint,
         ),
       );
+    if (profile.kind === 'scp')
+      return new ScpProvider(
+        new ScpConnection(profile, () => this.credentialsFor(profile, workspaceId), this.store),
+      );
     return new SftpProvider(
       new SftpConnection(profile, () => this.credentialsFor(profile, workspaceId), this.store),
       () => readTransferSettings(this.store.getSetting('transfer-settings-v1')),
@@ -560,7 +572,7 @@ export class WorkspaceService {
     this.pendingTestHosts.delete(profileId);
     if (trustFingerprint) {
       if (
-        profile.kind !== 'sftp' ||
+        !isSshProfile(profile) ||
         !pending ||
         pending.fingerprint !== trustFingerprint ||
         JSON.stringify(pending.profile) !== JSON.stringify(profile)
@@ -590,9 +602,9 @@ export class WorkspaceService {
       await provider.list(initialPath);
       return { status: 'success' };
     } catch (error) {
-      const hostKey = provider instanceof SftpProvider ? provider.connection.hostKey : undefined;
+      const hostKey = isSshProvider(provider) ? provider.connection.hostKey : undefined;
       if (
-        profile.kind === 'sftp' &&
+        isSshProfile(profile) &&
         error instanceof ApplicationError &&
         error.code === applicationErrorCodes.hostKeyUnknown &&
         hostKey &&
@@ -620,9 +632,9 @@ export class WorkspaceService {
     return { password: pendingPassword ?? this.credentials.read(profile.authentication.secret.id) };
   }
   private async credentialsFor(
-    profile: SftpConnectionProfile,
+    profile: SshConnectionProfile,
     workspaceId?: string,
-  ): Promise<SftpCredentials> {
+  ): Promise<SshCredentials> {
     const authentication = profile.authentication;
     if (authentication.method === 'password') {
       const pendingPassword = workspaceId ? this.pendingPasswords.get(workspaceId) : undefined;
@@ -1101,7 +1113,7 @@ export class WorkspaceService {
       case 'open-ssh-terminal': {
         const provider = this.session(request.workspaceId);
         if (
-          !(provider instanceof SftpProvider) ||
+          !isSshProvider(provider) ||
           provider.connectionState !== 'connected' ||
           !this.externalActions.openSshTerminal
         )
@@ -1443,14 +1455,15 @@ export class WorkspaceService {
       case 'save-profile': {
         const draft = request.profile;
         const previous = this.store.list().find((profile) => profile.id === draft.id);
-        const existing = previous?.kind === 'sftp' ? previous.authentication : undefined;
+        const existing = isSshProfile(previous) ? previous : undefined;
+        const authentication = existing?.authentication;
         const reference = { id: randomUUID(), storage: 'safe-storage' as const };
         if (draft.authMode === 'private-key' && !isAbsolute(draft.privateKeyPath))
           throw new ApplicationError(applicationErrorCodes.providerInvalidPath);
-        const profile: SftpConnectionProfile = {
+        const profile: SshConnectionProfile = {
           id: draft.id ?? randomUUID(),
           name: draft.name,
-          kind: 'sftp',
+          kind: request.kind ?? existing?.kind ?? 'sftp',
           host: draft.host,
           port: draft.port,
           username: draft.username,
@@ -1463,13 +1476,14 @@ export class WorkspaceService {
               : draft.authMode === 'password'
                 ? {
                     method: 'password',
-                    secret: existing?.method === 'password' ? existing.secret : reference,
+                    secret:
+                      authentication?.method === 'password' ? authentication.secret : reference,
                   }
                 : {
                     method: 'private-key',
                     privateKeyPath: draft.privateKeyPath,
-                    ...(existing?.method === 'private-key' && existing.passphrase
-                      ? { passphrase: existing.passphrase }
+                    ...(authentication?.method === 'private-key' && authentication.passphrase
+                      ? { passphrase: authentication.passphrase }
                       : {}),
                   },
         };
@@ -1514,7 +1528,7 @@ export class WorkspaceService {
       case 'cancel-connect': {
         const provider = this.session(request.workspaceId);
         if (
-          !(provider instanceof SftpProvider) &&
+          !isSshProvider(provider) &&
           !(provider instanceof FtpProvider) &&
           !(provider instanceof MailruProvider) &&
           !(provider instanceof GoogleProvider) &&
@@ -1529,7 +1543,7 @@ export class WorkspaceService {
       case 'provide-password': {
         const provider = this.session(request.workspaceId);
         const profile =
-          provider instanceof SftpProvider ||
+          isSshProvider(provider) ||
           provider instanceof FtpProvider ||
           provider instanceof MailruProvider
             ? provider.connection.profile
@@ -1552,7 +1566,7 @@ export class WorkspaceService {
       }
       case 'trust-host': {
         const provider = this.session(request.workspaceId);
-        if (!(provider instanceof SftpProvider))
+        if (!isSshProvider(provider))
           throw new ApplicationError(applicationErrorCodes.providerUnsupported);
         const pending = provider.connection.hostKey;
         if (!pending || pending.changed || pending.fingerprint !== request.fingerprint)
@@ -1721,7 +1735,7 @@ export class WorkspaceService {
           (sourceProfile.kind === 'google' && targetProfile.kind === 'google') ||
           (sourceProfile.kind === 'icloud' && targetProfile.kind === 'icloud')
             ? sourceProfile.remote !== undefined && sourceProfile.remote === targetProfile.remote
-            : sourceProfile.kind === 'sftp' && targetProfile.kind === 'sftp'
+            : isSshProfile(sourceProfile) && isSshProfile(targetProfile)
               ? sourceProfile.host.toLowerCase() === targetProfile.host.toLowerCase() &&
                 sourceProfile.port === targetProfile.port
               : sourceProfile.kind === 'ftp' && targetProfile.kind === 'ftp'

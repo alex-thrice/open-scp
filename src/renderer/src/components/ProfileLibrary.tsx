@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WorkspaceSnapshot } from '@shared/ipc/workspace';
+import { isSshProfile } from '@shared/models/connection-profile';
 import { Dialog } from './Dialog';
 import { ConnectionEditor } from './ConnectionEditor';
 import { Icon } from './Icon';
@@ -262,7 +263,7 @@ export const ProfileLibrary = ({
                       >
                         <strong>{item.name}</strong>
                         <small>
-                          {item.kind === 'sftp' || item.kind === 'ftp'
+                          {isSshProfile(item) || item.kind === 'ftp'
                             ? `${item.username}@${item.host}`
                             : item.kind === 'icloud' || item.kind === 'google'
                               ? item.remote
