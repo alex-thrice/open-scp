@@ -99,8 +99,7 @@ ad-hoc режим. При включённой подписи отсутстви
 Release и прикладывает Windows, Linux и macOS пакеты. Англоязычное описание берётся из
 `docs/release/notes/<tag>.md`; без такого файла используются сгенерированные GitHub release notes.
 Повторный запуск workflow заменяет пакеты и обновляет curated description существующего релиза
-без создания дубликата. При отправке тега `vX.Y.Z` дополнительно запускается
-[проверка Enterprise](../../.github/workflows/enterprise.yml) с Helm и сквозными тестами.
+без создания дубликата.
 Архитектура Mac проверяется явно, без молчаливого перехода на Rosetta.
 Выбранные labels сверены с [таблицей GitHub runners](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job).
 

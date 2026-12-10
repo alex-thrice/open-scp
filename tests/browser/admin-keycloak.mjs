@@ -342,13 +342,21 @@ try {
 
   await verifyCatalog({ alice, bob, database: owner, gateway, grant });
   if (enterprise) {
+    let tokens = result;
+    const getAdminAccessToken = async () => {
+      if ((tokens.expiresIn() ?? 0) <= 10) {
+        assert(tokens.refresh_token, 'Keycloak did not issue an Admin test refresh token');
+        tokens = await oidc.refreshTokenGrant(config, tokens.refresh_token);
+      }
+      return tokens.access_token;
+    };
     await verifyEnterpriseWeb({
       browser,
       tls: { key, cert },
       issuer,
       apiPort,
       grant,
-      adminAccessToken: result.access_token,
+      getAdminAccessToken,
       accessAdministrator,
       revokeMembership,
       serviceToken,

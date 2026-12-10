@@ -362,7 +362,7 @@ async function verifyDisabledProfile(page, profile, disable) {
 
 async function verifyOperations({
   accessAdministrator,
-  adminAccessToken,
+  getAdminAccessToken,
   adminUrl,
   alice,
   nestedProfile,
@@ -373,7 +373,7 @@ async function verifyOperations({
   const historyPath = '/api/v1/admin/audit/file-operations';
   const history = async () => {
     const listing = await fetch(adminUrl + historyPath + '?connectionId=' + nestedProfile.id, {
-      headers: { Authorization: 'Bearer ' + adminAccessToken },
+      headers: { Authorization: 'Bearer ' + (await getAdminAccessToken()) },
       signal: AbortSignal.timeout(6000),
     });
     assert.equal(listing.status, 200);
@@ -482,7 +482,7 @@ export async function verifyEnterpriseWeb({
   issuer,
   apiPort,
   grant,
-  adminAccessToken,
+  getAdminAccessToken,
   accessAdministrator,
   revokeMembership,
   serviceToken,
@@ -586,7 +586,7 @@ export async function verifyEnterpriseWeb({
       const result = await fetch(adminUrl + catalog + path, {
         method,
         headers: {
-          Authorization: 'Bearer ' + adminAccessToken,
+          Authorization: 'Bearer ' + (await getAdminAccessToken()),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(data),
@@ -686,7 +686,7 @@ export async function verifyEnterpriseWeb({
     const probe = await fetch(origin + '/internal/v1/catalog/check', {
       method: 'POST',
       headers: {
-        Authorization: 'Bearer ' + adminAccessToken,
+        Authorization: 'Bearer ' + (await getAdminAccessToken()),
         'Content-Type': 'application/json',
         'X-OpenSCP-Service-Token': checkToken,
       },
@@ -719,7 +719,7 @@ export async function verifyEnterpriseWeb({
     if (accessAdministrator) {
       await verifyOperations({
         accessAdministrator,
-        adminAccessToken,
+        getAdminAccessToken,
         adminUrl,
         alice,
         nestedProfile,
