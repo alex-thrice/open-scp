@@ -16,10 +16,13 @@ export interface VirtualFileListProps {
   readonly entries: readonly LocalDirectoryEntry[];
   readonly onOpenDirectory: (path: string) => void;
   readonly onOpenFile?: (path: string) => void;
+  readonly ignoreRepeatedFileClicks?: boolean;
   readonly onSelect?: (path: string) => void;
   readonly selectedPath?: string | null;
   readonly selectedPaths?: readonly string[];
   readonly onSelectionChange?: (paths: string[]) => void;
+  readonly onBrowserDragStart?: (event: React.DragEvent, paths: readonly string[]) => void;
+  readonly onBrowserDragEnd?: () => void;
   readonly onDragError?: (messageKey: string) => void;
   readonly dragSource?: {
     readonly workspaceId: string;
@@ -44,11 +47,14 @@ export const VirtualFileList = ({
   entries,
   onOpenDirectory,
   onOpenFile,
+  ignoreRepeatedFileClicks = false,
   onSelect,
   selectedPath,
   selectedPaths,
   onSelectionChange,
   onDragError,
+  onBrowserDragStart,
+  onBrowserDragEnd,
   dragSource,
 }: VirtualFileListProps) => {
   const { i18n, t } = useTranslation();
@@ -364,6 +370,7 @@ export const VirtualFileList = ({
             {visibleEntries.map((entry, visibleIndex) => {
               const entryIndex = startIndex + visibleIndex;
               const isDirectory = entry.kind === 'directory';
+              const openEntry = isDirectory ? onOpenDirectory : onOpenFile;
 
               return (
                 <div
@@ -378,6 +385,7 @@ export const VirtualFileList = ({
                   aria-selected={selection.includes(entry.path)}
                   aria-rowindex={entryIndex + 2}
                   onClick={(event) => {
+                    if (ignoreRepeatedFileClicks && !isDirectory && event.detail > 1) return;
                     select(entryIndex, event.shiftKey, event.ctrlKey || event.metaKey);
                     event.currentTarget.focus();
                   }}
@@ -393,10 +401,15 @@ export const VirtualFileList = ({
                   onBlur={() => {
                     focusedRowReference.current = null;
                   }}
-                  draggable={!!dragSource && entry.s3Kind !== 'bucket'}
+                  draggable={!!(dragSource || onBrowserDragStart) && entry.s3Kind !== 'bucket'}
+                  onDragEnd={onBrowserDragEnd}
                   onDragStart={(event) => {
-                    if (!dragSource) return;
                     const paths = selection.includes(entry.path) ? selection : [entry.path];
+                    if (onBrowserDragStart) {
+                      onBrowserDragStart(event, paths);
+                      return;
+                    }
+                    if (!dragSource) return;
                     if (dragSource.kind === 'local' && window.desktop.startFileDrag) {
                       const filePaths = new Set(
                         entries.filter((item) => item.kind === 'file').map((item) => item.path),
@@ -425,13 +438,7 @@ export const VirtualFileList = ({
                     event.dataTransfer.effectAllowed = 'copy';
                   }}
                   key={entry.path}
-                  onDoubleClick={() => {
-                    if (isDirectory) {
-                      onOpenDirectory(entry.path);
-                    } else {
-                      onOpenFile?.(entry.path);
-                    }
-                  }}
+                  onDoubleClick={openEntry && (() => openEntry(entry.path))}
                   onKeyDown={(event) => {
                     if (
                       ['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(
@@ -465,11 +472,7 @@ export const VirtualFileList = ({
                       event.preventDefault();
                       select(entryIndex, false, true);
                     }
-                    if (event.key === 'Enter') {
-                      if (isDirectory) {
-                        onOpenDirectory(entry.path);
-                      } else onOpenFile?.(entry.path);
-                    }
+                    if (event.key === 'Enter') openEntry?.(entry.path);
                   }}
                   role="row"
                   style={rowStyle(entryIndex)}

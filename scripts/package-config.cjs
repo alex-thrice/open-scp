@@ -32,7 +32,7 @@ function createPackageConfig(environment, platform) {
     forceCodeSigning: signed,
     directories: { output: 'release', buildResources: 'build-resources' },
     publish: { provider: 'github', owner: 'alex-thrice', repo: 'open-scp' },
-    files: ['out/**/*', 'package.json'],
+    files: ['out/**/*', '!out/web/**/*', '!out/web-server/**/*', 'package.json'],
     extraResources: [
       { from: 'build-resources/generated/icon.png', to: 'icon.png' },
       { from: 'LICENSE', to: 'LICENSE' },

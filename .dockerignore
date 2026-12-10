@@ -6,6 +6,8 @@
 !pnpm-workspace.yaml
 !electron-builder.cjs
 !electron.vite.config.ts
+!vite.web.config.ts
+!patches/**
 !tsconfig*.json
 !playwright.config.ts
 !vitest*.ts

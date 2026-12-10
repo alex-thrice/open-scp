@@ -118,6 +118,16 @@ Report problems in [GitHub Issues](https://github.com/alex-thrice/open-scp/issue
 Include your OpenSCP version, operating system and steps to reproduce. Remove personal
 paths and connection details from screenshots; do not attach passwords or tokens.
 
+## Run OpenSCP Web locally
+
+Follow the [Docker setup guide (in Russian)](docs/user/web.ru.md) to start the Linux
+container. Open [OpenSCP Web](http://127.0.0.1:8787/) in desktop Chrome or Edge.
+Choose a folder on your computer in either panel to copy files between panels.
+Double-click a remote file to download it through your browser.
+
+OpenSCP Web supports SFTP, SCP, FTP, WebDAV and S3. You can load settings and profiles
+from the OpenSCP Desktop SQLite database or import profiles from JSON.
+
 ## For contributors
 
 Build instructions, development commands and implementation details are in the

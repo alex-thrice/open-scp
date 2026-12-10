@@ -41,6 +41,24 @@ GitHub Actions runs lint, type checking, unit/packaging tests, license checks,
 builds and Electron UI tests on Windows, Linux and Apple Silicon macOS. UI network
 tests use temporary SFTP/S3 servers; Linux uses a disposable keyring.
 
+## Web development
+
+From the repository root, build and run the Web client and gateway locally.
+
+```sh
+pnpm build:web
+pnpm start:web
+```
+
+Open [OpenSCP Web](http://127.0.0.1:8080/) in desktop Chrome or Edge. The client
+build goes to `out/web` and the gateway build goes to `out/web-server`. The
+gateway listens on loopback by default. Local folder access is granted through
+the browser, and remote connections run through the gateway.
+
+Run `node tests/browser/local-selection.mjs 8080` to check local file selection,
+folder navigation, and context menus. Add `--edge` to use Microsoft Edge. See the
+[Web guide](user/web.ru.md) for Docker setup and the protocol test fixtures.
+
 ## Identity and packages
 
 The product is **OpenSCP**. Package names, Linux commands and artifact prefixes use

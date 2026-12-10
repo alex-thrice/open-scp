@@ -11,6 +11,12 @@ including icons derived from Feather under MIT. Their copyright and license
 texts are preserved in `src/renderer/src/components/LICENSE.lucide` and included
 with packaged application resources as `licenses/LICENSE.lucide`.
 
+The browser build includes sql.js 1.17.0 (MIT) to read local SQLite files. The
+Docker image includes its license in `/app/licenses/LICENSE.sql.js`.
+The browser SSH terminal bundles `@xterm/xterm` 6.0.0 and `@xterm/addon-fit`
+0.11.0 under MIT. The Docker image includes their license texts in
+`/app/licenses/LICENSE.xterm` and `/app/licenses/LICENSE.xterm-addon-fit`.
+
 The installed runtime dependency tree from `pnpm-lock.yaml` was reviewed on
 2026-09-08. It uses MIT, Apache-2.0, BSD-3-Clause, ISC, Python-2.0,
 BlueOak-1.0.0, 0BSD and Unlicense terms, which allow the original application

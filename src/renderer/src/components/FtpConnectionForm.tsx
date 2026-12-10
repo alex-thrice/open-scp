@@ -125,60 +125,75 @@ export const FtpConnectionForm = ({
           />
         </label>
         {editorControls}
-        <div className="form-columns form-columns--host">
-          <label>
-            {t('connections.host')}
-            <input defaultValue={profile?.host ?? ''} name="host" required />
-          </label>
-          <label>
-            {t('connections.port')}
-            <input
-              defaultValue={profile?.port ?? 21}
-              max={65535}
-              min={1}
-              name="port"
-              required
-              type="number"
-            />
-          </label>
-        </div>
+        <FtpConnectionFields profile={profile}>
+          <div className="form-field">
+            <label htmlFor={`${formId}-password`}>{t('connections.password')}</label>
+            <PasswordInput id={`${formId}-password`} autoComplete="off" name="password" />
+          </div>
+          <small>{t('connections.secretHint')}</small>
+        </FtpConnectionFields>
+      </form>
+    </Dialog>
+  );
+};
+
+export const FtpConnectionFields = ({
+  profile,
+  children,
+}: {
+  readonly profile:
+    | Pick<FtpConnectionProfile, 'host' | 'port' | 'username' | 'initialDirectory' | 'timeout'>
+    | undefined;
+  readonly children?: ReactNode;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="form-columns form-columns--host">
         <label>
-          {t('connections.username')}
+          {t('connections.host')}
+          <input defaultValue={profile?.host ?? ''} name="host" required />
+        </label>
+        <label>
+          {t('connections.port')}
           <input
-            autoComplete="username"
-            defaultValue={profile?.username ?? ''}
-            name="username"
+            defaultValue={profile?.port ?? 21}
+            max={65535}
+            min={1}
+            name="port"
+            required
+            type="number"
+          />
+        </label>
+      </div>
+      <label>
+        {t('connections.username')}
+        <input
+          autoComplete="username"
+          defaultValue={profile?.username ?? ''}
+          name="username"
+          required
+        />
+      </label>
+      {children}
+      <details className="advanced-fields">
+        <summary>{t('ui.advanced')}</summary>
+        <label>
+          {t('connections.initialDirectory')}
+          <input defaultValue={profile?.initialDirectory ?? '/'} name="initialDirectory" required />
+        </label>
+        <label>
+          {t('connections.timeout')}
+          <input
+            defaultValue={profile?.timeout ?? 20000}
+            min={1000}
+            max={120000}
+            name="timeout"
+            type="number"
             required
           />
         </label>
-        <div className="form-field">
-          <label htmlFor={`${formId}-password`}>{t('connections.password')}</label>
-          <PasswordInput id={`${formId}-password`} autoComplete="off" name="password" />
-        </div>
-        <small>{t('connections.secretHint')}</small>
-        <details className="advanced-fields">
-          <summary>{t('ui.advanced')}</summary>
-          <label>
-            {t('connections.initialDirectory')}
-            <input
-              defaultValue={profile?.initialDirectory ?? '/'}
-              name="initialDirectory"
-              required
-            />
-          </label>
-          <label>
-            {t('connections.timeout')}
-            <input
-              defaultValue={profile?.timeout ?? 20000}
-              min={1000}
-              max={120000}
-              name="timeout"
-              type="number"
-              required
-            />
-          </label>
-        </details>
-      </form>
-    </Dialog>
+      </details>
+    </>
   );
 };

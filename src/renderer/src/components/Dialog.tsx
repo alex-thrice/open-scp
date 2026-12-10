@@ -12,6 +12,7 @@ export const Dialog = ({
   notice,
   initialFocus,
   className,
+  closeOnEscape = true,
 }: {
   readonly title: string;
   readonly onClose: (result: ModalResult) => void;
@@ -20,6 +21,7 @@ export const Dialog = ({
   readonly notice?: ReactNode;
   readonly initialFocus?: string;
   readonly className?: string;
+  readonly closeOnEscape?: boolean;
 }) => {
   const reference = useRef<HTMLDialogElement>(null);
   const { t } = useTranslation();
@@ -102,7 +104,7 @@ export const Dialog = ({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        finish('cancel');
+        if (closeOnEscape) finish('cancel');
       }}
     >
       <header className="dialog-header">

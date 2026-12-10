@@ -121,7 +121,7 @@ test('local file manager, saved themes, grouped profiles and the S3 editor', asy
     await page.getByRole('button', { name: 'Transfers', exact: true }).click();
     await expect(page.getByLabel('Upload: concurrent blocks')).toHaveValue('12');
     await expect(page.getByLabel('Download: concurrent blocks')).toHaveValue('8');
-    await page.getByRole('button', { name: 'Restore WinSCP defaults', exact: true }).click();
+    await page.getByRole('button', { name: 'Defaults', exact: true }).click();
     await expect(page.getByLabel('Upload: concurrent blocks')).toHaveValue('64');
     await expect(page.getByLabel('Download: concurrent blocks')).toHaveValue('32');
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();

@@ -3,11 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Appearance, WorkspaceRequest } from '@shared/ipc/workspace';
 import {
   defaultKeyboardShortcuts,
-  formatShortcut,
-  sameShortcut,
-  shortcutFromKeyboardEvent,
   type KeyboardShortcuts,
-  type ShortcutAction,
 } from '@shared/models/keyboard-shortcuts';
 import type { UpdateSettings, UpdateState } from '@shared/models/application-update';
 import type { SshTerminalClient } from '@shared/models/ssh-terminal-settings';
@@ -16,24 +12,19 @@ import {
   transferSettingsSchema,
   type TransferSettings,
 } from '@shared/models/transfer-settings';
-import { Dialog, type ModalResult } from './Dialog';
+import type { ModalResult } from './Dialog';
+import {
+  AppearanceFields,
+  SettingsDialogLayout,
+  SettingsNavigation,
+  SettingsSection,
+} from './SettingsDialogLayout';
+import { ShortcutSettings, shortcutLabels } from './ShortcutSettings';
+import { TransferSettingsFields } from './TransferSettingsFields';
 import { Icon } from './Icon';
 import type { WorkspaceRunner } from './useWorkspaceService';
 
 export type SettingsPage = 'appearance' | 'shortcuts' | 'transfers' | 'updates' | 'advanced';
-
-const shortcutLabels: readonly (readonly [ShortcutAction, string])[] = [
-  ['newWorkspace', 'tabs.add'],
-  ['closeWorkspace', 'ui.closeConnection'],
-  ['switchPanel', 'commander.switchPanel'],
-  ['createDirectory', 'operations.mkdir'],
-  ['copy', 'operations.copy'],
-  ['refresh', 'commander.refresh'],
-  ['rename', 'operations.rename'],
-  ['delete', 'operations.delete'],
-  ['edit', 'operations.edit'],
-  ['parentDirectory', 'commander.up'],
-];
 
 export const SettingsDialog = ({
   appearance,
@@ -77,8 +68,6 @@ export const SettingsDialog = ({
   const { t, i18n } = useTranslation();
   const [page, setPage] = useState<SettingsPage>(initialPage);
   const [busy, setBusy] = useState(false);
-  const [editingShortcut, setEditingShortcut] = useState<ShortcutAction | null>(null);
-  const [shortcutError, setShortcutError] = useState<string | null>(null);
   const [draft, setDraft] = useState(appearance);
   const [transferDraft, setTransferDraft] = useState(transferSettings);
   const [shortcutDraft, setShortcutDraft] = useState(keyboardShortcuts);
@@ -91,7 +80,6 @@ export const SettingsDialog = ({
   const [puttyPathDraft, setPuttyPathDraft] = useState(puttyPath ?? '');
   const [sshTerminalClientDraft, setSshTerminalClientDraft] = useState(sshTerminalClient);
   const [rclonePathDraft, setRclonePathDraft] = useState(rclonePath ?? '');
-  const isMac = /Mac/iu.test(navigator.platform);
   const [content, setContent] = useState('');
   const [summary, setSummary] = useState('');
   const update = (value: Partial<Appearance>) => {
@@ -142,8 +130,9 @@ export const SettingsDialog = ({
     }
   };
   return (
-    <Dialog
-      title={t('ui.settings')}
+    <SettingsDialogLayout
+      busy={busy}
+      canConfirm={transferSettingsSchema.safeParse(transferDraft).success}
       onClose={(result) => {
         if (busy) return;
         if (result === 'ok') void confirm();
@@ -151,83 +140,26 @@ export const SettingsDialog = ({
       }}
     >
       <div className="settings-layout">
-        <nav className="settings-nav" aria-label={t('ui.settings')}>
-          {(['appearance', 'shortcuts', 'transfers', 'updates', 'advanced'] as const).map(
-            (name) => (
-              <button
-                key={name}
-                aria-current={page === name ? 'page' : undefined}
-                onClick={() => setPage(name)}
-              >
-                <Icon
-                  name={
-                    name === 'appearance'
-                      ? 'SlidersHorizontal'
-                      : name === 'shortcuts'
-                        ? 'Keyboard'
-                        : name === 'updates'
-                          ? 'RefreshCw'
-                          : 'Settings'
-                  }
-                />
-                {t(`ui.${name}`)}
-              </button>
-            ),
-          )}
-        </nav>
-        <section className="settings-content">
-          <h3>{t(`ui.${page}`)}</h3>
+        <SettingsNavigation
+          page={page}
+          select={setPage}
+          sections={[
+            { id: 'appearance', label: 'ui.appearance', icon: 'SlidersHorizontal' },
+            { id: 'shortcuts', label: 'ui.shortcuts', icon: 'Keyboard' },
+            { id: 'transfers', label: 'ui.transfers', icon: 'Settings' },
+            { id: 'updates', label: 'ui.updates', icon: 'RefreshCw' },
+            { id: 'advanced', label: 'ui.advanced', icon: 'Settings' },
+          ]}
+        />
+        <SettingsSection title={t(`ui.${page}`)}>
           {page === 'appearance' ? (
-            <>
-              <p className="muted">{t('ui.themeHint')}</p>
-              <div className="theme-options" role="group" aria-label={t('ui.appearance')}>
-                {(['light', 'dark', 'system'] as const).map((theme) => (
-                  <button
-                    key={theme}
-                    className="theme-option"
-                    aria-pressed={draft.theme === theme}
-                    disabled={busy}
-                    onClick={() => void update({ theme })}
-                  >
-                    <span className="theme-preview" data-theme-preview={theme}>
-                      <span />
-                      <span />
-                    </span>
-                    <span>
-                      <Icon
-                        name={theme === 'light' ? 'Sun' : theme === 'dark' ? 'Moon' : 'Monitor'}
-                      />
-                      {t(`ui.${theme}`)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <label>
-                {t('ui.density')}
-                <select
-                  aria-label={t('ui.density')}
-                  disabled={busy}
-                  value={draft.density}
-                  onChange={(event) =>
-                    void update({ density: event.currentTarget.value as Appearance['density'] })
-                  }
-                >
-                  <option value="comfortable">{t('ui.comfortable')}</option>
-                  <option value="compact">{t('ui.compact')}</option>
-                </select>
-              </label>
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={draft.showHidden}
-                  disabled={busy}
-                  onChange={(event) => void update({ showHidden: event.currentTarget.checked })}
-                />
-                <span>
-                  {t('ui.hidden')}
-                  <small>{t('ui.hiddenHint')}</small>
-                </span>
-              </label>
+            <AppearanceFields
+              draft={draft}
+              update={update}
+              language={languageDraft}
+              setLanguage={setLanguageDraft}
+              disabled={busy}
+            >
               <label className="checkbox-label">
                 <input
                   type="checkbox"
@@ -256,112 +188,24 @@ export const SettingsDialog = ({
                   <small>{t('tabs.confirmSettingHint')}</small>
                 </span>
               </label>
-              <label>
-                {t('language.label')}
-                <select
-                  aria-label={t('language.label')}
-                  disabled={busy}
-                  value={languageDraft}
-                  onChange={(event) => {
-                    const language = event.currentTarget.value as 'en' | 'ru';
-                    setLanguageDraft(language);
-                  }}
-                >
-                  <option value="ru">{t('language.russian')}</option>
-                  <option value="en">{t('language.english')}</option>
-                </select>
-              </label>
-            </>
+            </AppearanceFields>
           ) : page === 'shortcuts' ? (
             <>
-              <p className="muted">{t('shortcuts.hint')}</p>
-              <dl className="shortcut-list">
-                {shortcutLabels.map(([action, label]) => (
-                  <div key={action}>
-                    <dt>{t(label)}</dt>
-                    <dd>
-                      <button
-                        className="shortcut-capture"
-                        disabled={busy}
-                        type="button"
-                        onClick={() => {
-                          setShortcutError(null);
-                          setEditingShortcut(action);
-                        }}
-                        onKeyDown={(event) => {
-                          if (editingShortcut !== action) return;
-                          event.preventDefault();
-                          event.stopPropagation();
-                          if (event.key === 'Escape') {
-                            setEditingShortcut(null);
-                            return;
-                          }
-                          const shortcut = shortcutFromKeyboardEvent(event);
-                          if (!shortcut) {
-                            setShortcutError('shortcuts.invalid');
-                            return;
-                          }
-                          const duplicate = shortcutLabels.find(
-                            ([candidate]) =>
-                              candidate !== action &&
-                              sameShortcut(shortcutDraft[candidate], shortcut),
-                          );
-                          if (duplicate) {
-                            setShortcutError('shortcuts.duplicate');
-                            return;
-                          }
-                          setEditingShortcut(null);
-                          setShortcutError(null);
-                          saveShortcuts({ ...shortcutDraft, [action]: shortcut });
-                        }}
-                      >
-                        <kbd>
-                          {editingShortcut === action
-                            ? t('shortcuts.press')
-                            : formatShortcut(shortcutDraft[action], isMac)}
-                        </kbd>
-                      </button>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <button
+              <ShortcutSettings
+                labels={shortcutLabels}
+                value={shortcutDraft}
+                update={saveShortcuts}
+                reset={defaultKeyboardShortcuts}
                 disabled={busy}
-                type="button"
-                onClick={() => void saveShortcuts(defaultKeyboardShortcuts)}
-              >
-                {t('shortcuts.reset')}
-              </button>
-              {shortcutError ? (
-                <p role="alert" className="inline-error">
-                  {t(shortcutError)}
-                </p>
-              ) : null}
+              />
             </>
           ) : page === 'transfers' ? (
             <>
-              <h4>SFTP</h4>
-              <p className="muted">{t('ui.transferSettingsHint')}</p>
-              {(['sftpUploadConcurrency', 'sftpDownloadConcurrency'] as const).map((setting) => (
-                <label key={setting}>
-                  {t(`ui.${setting}`)}
-                  <input
-                    type="number"
-                    min={1}
-                    max={128}
-                    step={1}
-                    disabled={busy}
-                    value={Number.isNaN(transferDraft[setting]) ? '' : transferDraft[setting]}
-                    onChange={(event) =>
-                      setTransferDraft({
-                        ...transferDraft,
-                        [setting]: event.currentTarget.valueAsNumber,
-                      })
-                    }
-                  />
-                </label>
-              ))}
-              <p className="muted">{t('ui.transferSettingsDefaults')}</p>
+              <TransferSettingsFields
+                value={transferDraft}
+                update={setTransferDraft}
+                disabled={busy}
+              />
               <div className="button-group">
                 <button
                   type="button"
@@ -701,21 +545,8 @@ export const SettingsDialog = ({
               {t(errorKey)}
             </p>
           ) : null}
-        </section>
+        </SettingsSection>
       </div>
-      <div className="dialog-actions dialog-footer">
-        <button type="button" data-dialog-result="cancel" disabled={busy}>
-          {t('connections.cancel')}
-        </button>
-        <button
-          type="button"
-          data-dialog-result="ok"
-          className="primary"
-          disabled={busy || !transferSettingsSchema.safeParse(transferDraft).success}
-        >
-          {t('ui.done')}
-        </button>
-      </div>
-    </Dialog>
+    </SettingsDialogLayout>
   );
 };

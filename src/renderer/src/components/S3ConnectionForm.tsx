@@ -126,70 +126,109 @@ export const S3ConnectionForm = ({
           />
         </label>
         {editorControls}
-        <div className="s3-heading">
-          <Icon name="Database" />
-          {t('ui.protocolS3')}
-        </div>
-        <label>
-          {t('s3.endpoint')}
-          <input name="endpoint" type="url" defaultValue={profile?.endpoint ?? ''} />
-        </label>
-        <small>{t('s3.endpointHint')}</small>
-        <div className="form-columns">
-          <label>
-            {t('s3.region')}
-            <input name="region" required defaultValue={profile?.region ?? 'us-east-1'} />
-          </label>
-          <label>
-            {t('s3.bucket')}
-            <input name="bucket" defaultValue={profile?.bucket ?? ''} />
-          </label>
-        </div>
-        <label>
-          {t('s3.initialPrefix')}
-          <input name="initialPrefix" defaultValue={profile?.initialPrefix ?? ''} />
-        </label>
-        <label>
-          {t('s3.pathStyle')}
-          <input
-            name="forcePathStyle"
-            type="checkbox"
-            defaultChecked={profile?.forcePathStyle ?? false}
-          />
-        </label>
-        <label>
-          {t('s3.accessKeyId')}
-          <input
-            name="accessKeyId"
-            required
-            autoComplete="off"
-            defaultValue={profile?.accessKeyId ?? ''}
-          />
-        </label>
-        <div className="form-field">
-          <label htmlFor={`${formId}-secret`}>{t('s3.secretAccessKey')}</label>
-          <PasswordInput
-            id={`${formId}-secret`}
-            name="secretAccessKey"
-            autoComplete="off"
-            required={!profile?.secret && !createdId}
-          />
-        </div>
-        <details className="advanced-fields">
-          <summary>{t('ui.advanced')}</summary>
-          <div className="form-field">
-            <label htmlFor={`${formId}-token`}>{t('s3.sessionToken')}</label>
-            <PasswordInput id={`${formId}-token`} name="sessionToken" autoComplete="off" />
-          </div>
-          {profile ? (
-            <label>
-              {t('s3.clearToken')}
-              <input name="clearToken" type="checkbox" />
-            </label>
-          ) : null}
-        </details>
+        <S3ProfileFields profile={profile} />
+        <S3CredentialFields
+          requireSecret={!profile?.secret && !createdId}
+          allowClearToken={!!profile}
+        />
         <small>{t('connections.secretHint')}</small>
       </form>
     </Dialog>
+  );
+};
+
+export const S3ProfileFields = ({
+  profile,
+}: {
+  readonly profile:
+    | Pick<
+        S3ConnectionProfile,
+        'region' | 'bucket' | 'initialPrefix' | 'forcePathStyle' | 'endpoint' | 'accessKeyId'
+      >
+    | undefined;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="s3-heading">
+        <Icon name="Database" />
+        {t('ui.protocolS3')}
+      </div>
+      <label>
+        {t('s3.endpoint')}
+        <input name="endpoint" type="url" defaultValue={profile?.endpoint ?? ''} />
+      </label>
+      <small>{t('s3.endpointHint')}</small>
+      <div className="form-columns">
+        <label>
+          {t('s3.region')}
+          <input name="region" required defaultValue={profile?.region ?? 'us-east-1'} />
+        </label>
+        <label>
+          {t('s3.bucket')}
+          <input name="bucket" defaultValue={profile?.bucket ?? ''} />
+        </label>
+      </div>
+      <label>
+        {t('s3.initialPrefix')}
+        <input name="initialPrefix" defaultValue={profile?.initialPrefix ?? ''} />
+      </label>
+      <label>
+        {t('s3.pathStyle')}
+        <input
+          name="forcePathStyle"
+          type="checkbox"
+          defaultChecked={profile?.forcePathStyle ?? false}
+        />
+      </label>
+      <S3AccessKeyField accessKeyId={profile?.accessKeyId} />
+    </>
+  );
+};
+
+export const S3AccessKeyField = ({ accessKeyId }: { readonly accessKeyId: string | undefined }) => {
+  const { t } = useTranslation();
+  return (
+    <label>
+      {t('s3.accessKeyId')}
+      <input name="accessKeyId" required autoComplete="off" defaultValue={accessKeyId ?? ''} />
+    </label>
+  );
+};
+
+export const S3CredentialFields = ({
+  requireSecret,
+  allowClearToken,
+}: {
+  readonly requireSecret: boolean;
+  readonly allowClearToken: boolean;
+}) => {
+  const { t } = useTranslation();
+  const formId = useId();
+  return (
+    <>
+      <div className="form-field">
+        <label htmlFor={`${formId}-secret`}>{t('s3.secretAccessKey')}</label>
+        <PasswordInput
+          id={`${formId}-secret`}
+          name="secretAccessKey"
+          autoComplete="off"
+          required={requireSecret}
+        />
+      </div>
+      <details className="advanced-fields">
+        <summary>{t('ui.advanced')}</summary>
+        <div className="form-field">
+          <label htmlFor={`${formId}-token`}>{t('s3.sessionToken')}</label>
+          <PasswordInput id={`${formId}-token`} name="sessionToken" autoComplete="off" />
+        </div>
+        {allowClearToken ? (
+          <label>
+            {t('s3.clearToken')}
+            <input name="clearToken" type="checkbox" />
+          </label>
+        ) : null}
+      </details>
+    </>
   );
 };

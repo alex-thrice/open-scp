@@ -9,7 +9,7 @@ import type { WorkspaceRunner } from './useWorkspaceService';
 import { i18n } from '../i18n';
 
 describe('transfer preferences', () => {
-  it('edits validated queue limits and restores WinSCP defaults', async () => {
+  it('edits validated queue limits and restores defaults', async () => {
     await i18n.changeLanguage('en');
     const run = vi.fn<WorkspaceRunner>(async () => ({
       snapshot: { profiles: [], sessions: [], transfers: [], language: null },
@@ -52,7 +52,7 @@ describe('transfer preferences', () => {
     rerender(dialog());
     expect(upload.value).toBe('1');
     expect(download.value).toBe('16');
-    fireEvent.click(screen.getByRole('button', { name: 'Restore WinSCP defaults' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Defaults' }));
     expect(upload.value).toBe('64');
     expect(download.value).toBe('32');
     expect(run).not.toHaveBeenCalled();

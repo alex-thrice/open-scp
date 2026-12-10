@@ -56,3 +56,31 @@ jobs:
           name: ui-failure-${{ matrix.os }}
           path: test-results/
           retention-days: 7
+
+  web-image:
+    name: Build and verify Web Docker image
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build OpenSCP Web image
+        run: docker build --platform linux/amd64 --file Dockerfile.web --tag openscp-web:ci .
+      - name: Verify the gateway and Web assets
+        shell: bash
+        run: |
+          container=$(docker run --detach --publish 127.0.0.1::8080 openscp-web:ci)
+          cleanup() {
+            local status=$?
+            if (( status != 0 )); then
+              docker logs "$container" >&2 || true
+            fi
+            docker rm --force "$container" >/dev/null
+          }
+          trap cleanup EXIT
+
+          origin="http://$(docker port "$container" 8080/tcp)"
+          html=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 10 "$origin/")
+          grep -Fq '<title>OpenSCP</title>' <<< "$html"
+          asset=$(sed -nE 's#.*src="(/assets/[^"]+\.js)".*#\1#p' <<< "$html")
+          test -n "$asset"
+          curl -fsS --max-time 10 "$origin$asset" >/dev/null

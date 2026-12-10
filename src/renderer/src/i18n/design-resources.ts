@@ -8,9 +8,9 @@ export const designResources = {
     sftpUploadConcurrency: 'Upload: concurrent blocks',
     sftpDownloadConcurrency: 'Download: concurrent blocks',
     transferSettingsDefaults:
-      'WinSCP defaults: 64 for upload and 32 for download. Range: 1–128. Use 1 for servers that require sequential requests.',
+      'By default, uploads use 64 concurrent blocks and downloads use 32. The range is 1–128. Use 1 for servers that require sequential requests.',
     transferSettingsSave: 'Save transfer settings',
-    transferSettingsReset: 'Restore WinSCP defaults',
+    transferSettingsReset: 'Defaults',
     appearance: 'Appearance',
     shortcuts: 'Keyboard shortcuts',
     updates: 'Updates',
@@ -80,9 +80,9 @@ export const designResources = {
     sftpUploadConcurrency: 'Загрузка на сервер: параллельных блоков',
     sftpDownloadConcurrency: 'Скачивание: параллельных блоков',
     transferSettingsDefaults:
-      'Как в WinSCP: 64 при загрузке и 32 при скачивании. Диапазон: 1–128. Значение 1 — для серверов, которым нужны последовательные запросы.',
+      'По умолчанию используются 64 параллельных блока для отправки и 32 для скачивания. Допустимые значения от 1 до 128. Если серверу нужны последовательные запросы, укажите 1.',
     transferSettingsSave: 'Сохранить настройки передач',
-    transferSettingsReset: 'Вернуть значения WinSCP',
+    transferSettingsReset: 'По умолчанию',
     appearance: 'Оформление',
     shortcuts: 'Горячие клавиши',
     updates: 'Обновления',

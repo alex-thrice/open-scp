@@ -1,8 +1,9 @@
-import type { Client, SFTPWrapper } from 'ssh2';
+import type { Client, ClientCallback, ClientChannel, SFTPWrapper } from 'ssh2';
 import type { SftpConnectionProfile } from '@shared/models/connection-profile';
 import { applicationErrorCodes } from '@shared/errors/application-error';
 import { ApplicationError } from '../../ipc/application-error';
 import { SshConnection } from '../ssh/ssh-connection';
+import { terminalStartup } from './terminal-directory';
 
 export type { SshCredentials as SftpCredentials } from '../ssh/ssh-connection';
 
@@ -45,6 +46,46 @@ export class SftpConnection extends SshConnection<SftpConnectionProfile> {
     if (this.state !== 'connected' || this.controlChannel === undefined)
       throw new ApplicationError(applicationErrorCodes.providerNotConnected);
     return this.controlChannel;
+  }
+
+  public async openTerminal(
+    { cols, rows, directory }: { cols: number; rows: number; directory?: string | undefined },
+    signal: AbortSignal,
+  ): Promise<ClientChannel> {
+    this.control();
+    const client = this.client;
+    if (!client) throw new ApplicationError(applicationErrorCodes.providerNotConnected);
+    signal.throwIfAborted();
+    const startup = await terminalStartup(client, directory, signal);
+    const pty = { term: 'xterm-256color', cols, rows };
+    const open = (command?: string) =>
+      new Promise<ClientChannel>((resolve, reject) => {
+        signal.throwIfAborted();
+        if (this.client !== client || this.state !== 'connected')
+          throw new ApplicationError(applicationErrorCodes.providerNotConnected);
+        const cancel = () => reject(new ApplicationError(applicationErrorCodes.providerCancelled));
+        signal.addEventListener('abort', cancel, { once: true });
+        const ready: ClientCallback = (error, channel) => {
+          signal.removeEventListener('abort', cancel);
+          if (error) reject(new ApplicationError(applicationErrorCodes.providerUnsupported));
+          else if (signal.aborted) channel.destroy();
+          else resolve(channel);
+        };
+        if (command) client.exec(command, { pty }, ready);
+        else client.shell(pty, ready);
+      });
+    if (startup) {
+      try {
+        return await open(startup);
+      } catch (error) {
+        if (!(
+          error instanceof ApplicationError &&
+          error.code === applicationErrorCodes.providerUnsupported
+        ))
+          throw error;
+      }
+    }
+    return open();
   }
 
   public async data(): Promise<SFTPWrapper> {

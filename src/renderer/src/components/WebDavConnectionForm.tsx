@@ -253,28 +253,7 @@ export const WebDavConnectionForm = ({
           </>
         ) : (
           <>
-            <label>
-              {t('webdav.url')}
-              <input
-                type="url"
-                name="url"
-                aria-describedby={formId + '-url-hint'}
-                pattern="https://.+"
-                placeholder="https://cloud.example.org/dav/"
-                defaultValue={profile?.url ?? ''}
-                required
-              />
-            </label>
-            <small id={formId + '-url-hint'}>{t('webdav.urlHint')}</small>
-            <label>
-              {t('connections.username')}
-              <input
-                name="username"
-                autoComplete="username"
-                defaultValue={profile?.username ?? ''}
-                required
-              />
-            </label>
+            <WebDavAddressFields profile={profile} />
             <div className="form-field">
               <label htmlFor={formId + '-password'}>{t('connections.password')}</label>
               <PasswordInput
@@ -287,29 +266,71 @@ export const WebDavConnectionForm = ({
             <small id={formId + '-password-hint'}>{t('webdav.passwordHint')}</small>
           </>
         )}
-        <details className="advanced-fields">
-          <summary>{t('ui.advanced')}</summary>
-          <label>
-            {t('connections.initialDirectory')}
-            <input
-              name="initialDirectory"
-              defaultValue={profile?.initialDirectory ?? '/'}
-              required
-            />
-          </label>
-          <label>
-            {t('connections.timeout')}
-            <input
-              name="timeout"
-              type="number"
-              defaultValue={profile?.timeout ?? 20000}
-              min={1000}
-              max={120000}
-              required
-            />
-          </label>
-        </details>
+        <WebDavDirectoryFields profile={profile} />
       </form>
     </Dialog>
+  );
+};
+
+export const WebDavAddressFields = ({
+  profile,
+}: {
+  readonly profile: Pick<WebDavConnectionProfile, 'url' | 'username'> | undefined;
+}) => {
+  const { t } = useTranslation();
+  const formId = useId();
+  return (
+    <>
+      <label>
+        {t('webdav.url')}
+        <input
+          type="url"
+          name="url"
+          aria-describedby={formId + '-url-hint'}
+          pattern="https://.+"
+          placeholder="https://cloud.example.org/dav/"
+          defaultValue={profile?.url ?? ''}
+          required
+        />
+      </label>
+      <small id={formId + '-url-hint'}>{t('webdav.urlHint')}</small>
+      <label>
+        {t('connections.username')}
+        <input
+          name="username"
+          autoComplete="username"
+          defaultValue={profile?.username ?? ''}
+          required
+        />
+      </label>
+    </>
+  );
+};
+
+export const WebDavDirectoryFields = ({
+  profile,
+}: {
+  readonly profile: Pick<WebDavConnectionProfile, 'initialDirectory' | 'timeout'> | undefined;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <details className="advanced-fields">
+      <summary>{t('ui.advanced')}</summary>
+      <label>
+        {t('connections.initialDirectory')}
+        <input name="initialDirectory" defaultValue={profile?.initialDirectory ?? '/'} required />
+      </label>
+      <label>
+        {t('connections.timeout')}
+        <input
+          name="timeout"
+          type="number"
+          defaultValue={profile?.timeout ?? 20000}
+          min={1000}
+          max={120000}
+          required
+        />
+      </label>
+    </details>
   );
 };
