@@ -1845,19 +1845,17 @@ export class WorkspaceService {
         const original =
           sourcePath.provider === 's3'
             ? formatS3Path(sourcePath)
-            : sourceProfile.kind === 'webdav'
-              ? posix.join(
-                  decodeURIComponent(new URL(sourceProfile.url).pathname),
-                  request.sourcePath,
+            : source instanceof WebDavProvider && source.kind === 'webdav'
+              ? posix.resolve(
+                  decodeURIComponent(source.connection.url(request.sourcePath).pathname),
                 )
               : posix.resolve(request.sourcePath);
         const target =
           destinationPath.provider === 's3'
             ? formatS3Path(destinationPath)
-            : targetProfile.kind === 'webdav'
-              ? posix.join(
-                  decodeURIComponent(new URL(targetProfile.url).pathname),
-                  destinationPath.path,
+            : destination instanceof WebDavProvider && destination.kind === 'webdav'
+              ? posix.resolve(
+                  decodeURIComponent(destination.connection.url(destinationPath.path).pathname),
                 )
               : posix.resolve(destinationPath.path);
         if (

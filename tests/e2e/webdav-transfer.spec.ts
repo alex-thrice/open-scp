@@ -10,17 +10,23 @@ import {
 import { nativeKeyringLaunchOptions } from './electron-launch';
 import { copySelection, finishProfile, newConnection, openConnection } from './workspace-ui';
 
-test('WebDAV password profile checks and transfers a file under a corporate DAV root', async () => {
+test('a Nextcloud website URL opens the personal WebDAV folder for password transfers', async () => {
   test.setTimeout(90000);
   const fixture = await startWebDavFixture();
   const testRoot = await mkdtemp(join(tmpdir(), 'openscp-webdav-ui-'));
   const userData = join(testRoot, 'settings');
   const localRoot = join(testRoot, 'files');
-  const davRoot = '/office/remote.php/dav/files/uid-42';
+  const davRoot = '/remote.php/dav/files/uid-42';
   const name = 'report #42.txt';
   const content = 'WebDAV round trip.';
   let application: ElectronApplication | undefined;
   try {
+    fixture.overrides.set('PROPFIND /', { status: 405 });
+    fixture.overrides.set('GET /ocs/v1.php/cloud/user', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ocs: { meta: { status: 'ok' }, data: { id: 'uid-42' } } }),
+    });
     fixture.entries.set(davRoot, { kind: 'directory', content: Buffer.alloc(0) });
     await mkdir(join(localRoot, 'downloads'), { recursive: true });
     await writeFile(join(localRoot, name), content);
@@ -45,7 +51,7 @@ test('WebDAV password profile checks and transfers a file under a corporate DAV 
     const form = await newConnection(window, 'webdav');
     await form.getByLabel('Profile name').fill('Office DAV');
     await form.getByLabel('Authentication').selectOption('password');
-    await form.getByLabel('WebDAV URL').fill('https://cloud.example.test' + davRoot + '/');
+    await form.getByLabel('WebDAV URL').fill('https://cloud.example.test/');
     await form.getByRole('textbox', { name: 'Username', exact: true }).fill(fixtureMailruUsername);
     await form.getByLabel('Password', { exact: true }).fill(fixtureMailruPassword);
     await form.getByRole('button', { name: 'Test connection', exact: true }).click();

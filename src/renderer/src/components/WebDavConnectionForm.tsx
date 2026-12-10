@@ -258,12 +258,14 @@ export const WebDavConnectionForm = ({
               <input
                 type="url"
                 name="url"
+                aria-describedby={formId + '-url-hint'}
                 pattern="https://.+"
                 placeholder="https://cloud.example.org/dav/"
                 defaultValue={profile?.url ?? ''}
                 required
               />
             </label>
+            <small id={formId + '-url-hint'}>{t('webdav.urlHint')}</small>
             <label>
               {t('connections.username')}
               <input
@@ -275,9 +277,14 @@ export const WebDavConnectionForm = ({
             </label>
             <div className="form-field">
               <label htmlFor={formId + '-password'}>{t('connections.password')}</label>
-              <PasswordInput id={formId + '-password'} name="password" autoComplete="off" />
+              <PasswordInput
+                id={formId + '-password'}
+                name="password"
+                autoComplete="off"
+                aria-describedby={formId + '-password-hint'}
+              />
             </div>
-            <small>{t('webdav.passwordHint')}</small>
+            <small id={formId + '-password-hint'}>{t('webdav.passwordHint')}</small>
           </>
         )}
         <details className="advanced-fields">

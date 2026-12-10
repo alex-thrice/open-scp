@@ -35,10 +35,10 @@ const renderForm = (runLogin: WorkspaceRunner) => {
   return run;
 };
 describe('WebDAV connection editor', () => {
-  it('saves the full DAV URL and credentials in password mode', async () => {
+  it.each([url, serverUrl])('saves %s and credentials in password mode', async (address) => {
     const authorize = vi.fn<WorkspaceRunner>();
     const run = renderForm(authorize);
-    fireEvent.change(screen.getByLabelText('WebDAV URL'), { target: { value: url } });
+    fireEvent.change(screen.getByLabelText('WebDAV URL'), { target: { value: address } });
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: username } });
     const password = screen.getByLabelText<HTMLInputElement>('Password');
     fireEvent.change(password, { target: { value: 'test-password' } });
@@ -51,7 +51,7 @@ describe('WebDAV connection editor', () => {
           id: profileId,
           name: 'Company storage',
           authMode: 'password',
-          url,
+          url: address,
           username,
           initialDirectory: '/',
           timeout: 20000,

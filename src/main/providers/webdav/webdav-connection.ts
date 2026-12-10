@@ -18,16 +18,63 @@ import {
   type ApplicationErrorCode,
 } from '@shared/errors/application-error';
 import { ApplicationError } from '../../ipc/application-error';
+import { HttpClient } from '../../oauth/http-client';
+import { nextcloudFilesPath } from './nextcloud-user';
+import { webDavCertificateAuthorities } from './tls';
 import { parseWebDavEntries } from './webdav-xml';
 import {
   mailruEndpoint,
   readWebDavBody,
   WebDavTransport,
   webDavProperties,
+  type DavKind,
   type WebDavRequest,
 } from './webdav-transport';
 
 export type DavProfile = MailruConnectionProfile | WebDavConnectionProfile;
+
+async function probeDirectory(transport: WebDavTransport, kind: DavKind, signal: AbortSignal) {
+  const probe = transport.start(
+    'PROPFIND',
+    '/',
+    'connect',
+    { signal },
+    {
+      Depth: '0',
+      'Content-Type': 'application/xml; charset=utf-8',
+    },
+  );
+  probe.request.end(webDavProperties);
+  const response = await probe.response;
+  if (
+    kind === 'webdav' &&
+    response.statusCode !== 207 &&
+    /^text\/html\b/iu.test(response.headers['content-type'] ?? '')
+  ) {
+    response.destroy();
+    throw new ApplicationError(applicationErrorCodes.webdavEndpointNotFound);
+  }
+  const body = await readWebDavBody(response, 'connect', kind, { signal });
+  if (kind === 'webdav' && /^\s*(?:<!doctype\s+html\b|<html\b)/iu.test(body))
+    throw new ApplicationError(applicationErrorCodes.webdavEndpointNotFound);
+  const entries = parseWebDavEntries(body, transport.url('/'), transport.endpoint, 'connect', kind);
+  if (
+    !entries.some(
+      (entry) =>
+        entry.path.provider === kind && entry.path.path === '/' && entry.kind === 'directory',
+    )
+  )
+    throw new ApplicationError(applicationErrorCodes.connectionFailed);
+}
+
+function isMissingDavEndpoint(error: unknown): boolean {
+  if (error instanceof ApplicationError)
+    return error.code === applicationErrorCodes.webdavEndpointNotFound;
+  if (!(error instanceof ProviderError)) return false;
+  return ['301', '302', '303', '307', '308', '404', '405', '501'].includes(
+    error.protocolCause.code ?? '',
+  );
+}
 
 export class WebDavConnection<P extends DavProfile = WebDavConnectionProfile> {
   public state: ProviderConnectionState = 'disconnected';
@@ -80,43 +127,54 @@ export class WebDavConnection<P extends DavProfile = WebDavConnectionProfile> {
       if (!credentials.password || /[\r\n\0]/u.test(credentials.password))
         throw new ApplicationError(applicationErrorCodes.authenticationFailed);
       this.stage = 'authenticating';
-      transport = new WebDavTransport(
-        this.profile.username,
-        credentials.password,
-        this.profile.timeout ?? 20000,
-        this.profile.kind === 'webdav' ? this.profile.url : mailruEndpoint,
-        this.profile.kind,
-        this.fixtureEndpoint,
-      );
+      const openTransport = (endpoint: string) =>
+        new WebDavTransport(
+          this.profile.username,
+          credentials.password,
+          this.profile.timeout ?? 20000,
+          endpoint,
+          this.profile.kind,
+          this.fixtureEndpoint,
+        );
+      transport = openTransport(this.profile.kind === 'webdav' ? this.profile.url : mailruEndpoint);
       this.transport = transport;
-      const probe = transport.start(
-        'PROPFIND',
-        '/',
-        'connect',
-        { signal: lifecycle.signal },
-        {
-          Depth: '0',
-          'Content-Type': 'application/xml; charset=utf-8',
-        },
-      );
-      probe.request.end(webDavProperties);
-      const response = await probe.response;
-      const entries = parseWebDavEntries(
-        await readWebDavBody(response, 'connect', this.profile.kind),
-        transport.url('/'),
-        transport.endpoint,
-        'connect',
-        this.profile.kind,
-      );
-      if (
-        !entries.some(
-          (entry) =>
-            entry.path.provider === this.profile.kind &&
-            entry.path.path === '/' &&
-            entry.kind === 'directory',
+      try {
+        await probeDirectory(transport, this.profile.kind, lifecycle.signal);
+      } catch (error) {
+        if (
+          this.profile.kind !== 'webdav' ||
+          this.profile.authentication.method !== 'password' ||
+          !isMissingDavEndpoint(error)
         )
-      )
-        throw new ApplicationError(applicationErrorCodes.connectionFailed);
+          throw error;
+        const base = new URL(this.profile.url);
+        if (
+          /\/(?:remote|public)\.php\/(?:dav|webdav)(?:\/|$)/iu.test(
+            decodeURIComponent(base.pathname),
+          )
+        )
+          throw error;
+        if (!base.pathname.endsWith('/')) base.pathname += '/';
+        const client = new HttpClient(webDavCertificateAuthorities());
+        let filesPath: string;
+        try {
+          filesPath = await nextcloudFilesPath(
+            client,
+            transport.url('/'),
+            this.profile.username,
+            credentials.password,
+            lifecycle.signal,
+            this.profile.timeout ?? 20000,
+          );
+        } finally {
+          client.close();
+        }
+        lifecycle.signal.throwIfAborted();
+        transport.close();
+        transport = openTransport(new URL(filesPath, base).href);
+        this.transport = transport;
+        await probeDirectory(transport, 'webdav', lifecycle.signal);
+      }
       if (lifecycle.signal.aborted)
         throw new ApplicationError(applicationErrorCodes.providerCancelled);
       this.state = 'connected';

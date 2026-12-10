@@ -4,6 +4,7 @@ import { applicationErrorCodes as codes } from '@shared/errors/application-error
 import { ApplicationError } from '../../ipc/application-error';
 import { cancellableDelay, HttpClient, readHttpBody } from '../../oauth/http-client';
 import { webDavCertificateAuthorities } from './tls';
+import { nextcloudFilesPath } from './nextcloud-user';
 
 const text = z
   .string()
@@ -18,14 +19,6 @@ const credentialsSchema = z.object({
   server: text,
   loginName: text.refine((value) => !value.includes(':')),
   appPassword: text,
-});
-const userSchema = z.object({
-  ocs: z.object({
-    meta: z.object({ status: z.literal('ok') }),
-    data: z.object({
-      id: text.refine((id) => !['.', '..'].includes(id) && !/[/\\]/u.test(id)),
-    }),
-  }),
 });
 
 function instanceRoot(address: string): URL {
@@ -122,17 +115,10 @@ export async function nextcloudLogin(
       const { server, loginName, appPassword } = credentialsSchema.parse(await readJson(approval));
       if (instanceRoot(server).href !== root.href)
         throw new ApplicationError(codes.providerInvalidPath);
-      const user = await request(new URL('ocs/v1.php/cloud/user?format=json', root), 'GET', {
-        'OCS-APIRequest': 'true',
-        Authorization: `Basic ${Buffer.from(`${loginName}:${appPassword}`, 'utf8').toString('base64')}`,
-      });
-      if (user.statusCode === 401) throw new ApplicationError(codes.authenticationFailed);
-      if (user.statusCode === 403) throw new ApplicationError(codes.providerAccessDenied);
-      if (user.statusCode !== 200) throw new ApplicationError(codes.connectionFailed);
-      const { ocs } = userSchema.parse(await readJson(user));
+      const path = await nextcloudFilesPath(client, root, loginName, appPassword, lifecycle);
       lifecycle.throwIfAborted();
       return {
-        url: new URL(`remote.php/dav/files/${encodeURIComponent(ocs.data.id)}/`, root).href,
+        url: new URL(path, root).href,
         username: loginName,
         password: appPassword,
       };

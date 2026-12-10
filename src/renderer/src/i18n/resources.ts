@@ -92,12 +92,14 @@ export const resources = {
         profile: 'WebDAV connection',
         new: 'New WebDAV connection',
         url: 'WebDAV URL',
+        urlHint:
+          'Enter the full WebDAV URL or your Nextcloud server address. Your personal WebDAV URL is in Files → Files settings → WebDAV.',
         serverUrl: 'Nextcloud URL',
         browserMode: 'System browser (Nextcloud)',
         browserUnsupported:
           'This server does not offer Nextcloud browser sign-in at this address. Check the Nextcloud URL or choose Username and password.',
         passwordMode: 'Username and password',
-        passwordHint: 'For Nextcloud, use an app password from your personal security settings.',
+        passwordHint: 'For Nextcloud, create an app password in Personal settings → Security.',
         openBrowser: 'Open browser',
         waiting: 'Complete sign-in in your browser and grant access to OpenSCP.',
         cancelLogin: 'Cancel sign-in',
@@ -358,6 +360,10 @@ export const resources = {
           accountMismatch:
             'A different cloud account was selected. Use the linked account, or sign out before linking another account.',
         },
+        webdav: {
+          endpointNotFound:
+            'OpenSCP could not find a WebDAV folder at this address. Check the full WebDAV URL. In Nextcloud, copy it from Files → Files settings → WebDAV.',
+        },
         mailru: {
           webdavAccessDenied:
             'Mail.ru denied WebDAV access. Check the email and use an app password with “Full access to Cloud”. Regular and VK ID passwords cannot be used here.',
@@ -594,13 +600,15 @@ export const resources = {
         profile: 'Подключение WebDAV',
         new: 'Новое подключение WebDAV',
         url: 'Адрес WebDAV',
+        urlHint:
+          'Введите полный адрес WebDAV или адрес сервера Nextcloud. Ваш персональный адрес WebDAV указан в разделе «Файлы → Настройки файлов → WebDAV».',
         serverUrl: 'Адрес Nextcloud',
         browserMode: 'Через браузер (Nextcloud)',
         browserUnsupported:
           'По этому адресу недоступен вход через браузер Nextcloud. Проверьте адрес Nextcloud или выберите «Логин и пароль».',
         passwordMode: 'Логин и пароль',
         passwordHint:
-          'Для Nextcloud используйте пароль приложения из личных настроек безопасности.',
+          'В Nextcloud создайте пароль приложения в разделе «Личные настройки → Безопасность».',
         openBrowser: 'Открыть браузер',
         waiting: 'Завершите вход в браузере и разрешите доступ для OpenSCP.',
         cancelLogin: 'Отменить вход',
@@ -857,6 +865,10 @@ export const resources = {
           connectionFailed: 'Не удалось подключиться. Проверьте адрес, порт и сеть.',
           scpServerUnsupported:
             'Для SCP на сервере нужны POSIX-оболочка, scp и совместимые утилиты stat, mv и mktemp.',
+        },
+        webdav: {
+          endpointNotFound:
+            'OpenSCP не удалось найти каталог WebDAV по этому адресу. Проверьте полный адрес WebDAV. В Nextcloud его можно скопировать из раздела «Файлы → Настройки файлов → WebDAV».',
         },
         mailru: {
           webdavAccessDenied:

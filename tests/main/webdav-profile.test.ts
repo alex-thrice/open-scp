@@ -94,6 +94,39 @@ describe('WebDAV workspace', () => {
     expect(credentials.read(previous.authentication.secret.id)).toBe(password);
   });
 
+  it('prevents a folder from being copied into itself through two URLs for the same account', async () => {
+    fixture.overrides.set('PROPFIND /office', { status: 405 });
+    fixture.overrides.set('GET /office/ocs/v1.php/cloud/user', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ocs: { meta: { status: 'ok' }, data: { id: 'u1042' } } }),
+    });
+    for (const [workspaceId, address] of [
+      ['site', serverUrl],
+      ['dav', url],
+    ] as const) {
+      const { savedProfileId } = await service.execute({
+        action: 'save-webdav-profile',
+        profile: { ...draft, id: null, url: address },
+        password,
+      });
+      if (!savedProfileId) throw new Error('Expected saved profile');
+      await service.execute({ action: 'connect', workspaceId, profileId: savedProfileId });
+    }
+    await service.execute({ action: 'mkdir', workspaceId: 'site', path: '/shared' });
+    await expect(
+      service.execute({
+        action: 'remote-transfer',
+        workspaceId: 'site',
+        destinationWorkspaceId: 'dav',
+        sourcePath: '/shared',
+        destinationDirectory: '/shared',
+        conflictPolicy: 'fail',
+      }),
+    ).rejects.toMatchObject({ code: 'PROVIDER_CONFLICT' });
+    expect(service.snapshot().transfers).toHaveLength(0);
+  });
+
   it('binds browser credentials to one profile and DAV URL and exports metadata only', async () => {
     draft = { ...draft, authMode: 'browser', serverUrl };
     const result = await service.execute({

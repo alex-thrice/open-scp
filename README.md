@@ -83,12 +83,14 @@ before accepting it.
 | Google Drive                | Separately installed rclone and a configured Google Drive remote                |
 | iCloud Drive — experimental | Separately installed rclone; account setup is available from OpenSCP            |
 
-For WebDAV, select **Username and password** and enter the full WebDAV address.
-For Nextcloud, you can select browser sign-in and enter the address you use to
-open Nextcloud, including any installation subdirectory. Complete sign-in in
-your browser, then test the connection and save the profile. For manual sign-in
-to Nextcloud, use the personal WebDAV address from Files settings and an app
-password from Security settings.
+For WebDAV, select **Username and password** and enter the full HTTPS WebDAV URL.
+For Nextcloud, you can enter the server address shown in the sync client
+settings, including any installation subdirectory. OpenSCP looks up your
+personal files folder. To specify that folder directly, copy the URL from
+**Files → Files settings → WebDAV**. Create an app password in **Personal
+settings → Security**. For browser sign-in, choose **System browser (Nextcloud)**,
+enter the same server address and approve access in your browser. Click **Test
+connection** and save the profile.
 
 Google Drive uses a connection you configure in rclone with your own OAuth client.
 See the [Google Drive guide](docs/user/google.md) for setup and limitations.
