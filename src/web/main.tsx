@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@renderer/components/Icon';
 import { Dialog } from '@renderer/components/Dialog';
@@ -9,11 +10,17 @@ import { TransferQueue } from '@renderer/components/TransferQueue';
 import { i18n } from '@renderer/i18n';
 import type { LocalDirectoryEntry } from '@shared/ipc/contracts';
 import { BrowserPane } from './BrowserPane';
+import type { EnterpriseCredentialPrompt } from '@shared/enterprise-catalog';
+import { disconnect } from './api';
+import { connectEnterprise, EnterpriseConnectionError, useEnterpriseCatalog } from './enterprise';
 import { ConnectionDialog } from './ConnectionDialog';
+import { EnterpriseCredentialDialog } from './EnterpriseCredentialDialog';
 import { Settings } from './Settings';
 import { CopyBatch } from './copy';
 import { useTransfers } from './useTransfers';
 import { vaultScopeFor } from './vault';
+import { vault } from './VaultSettings';
+import { signOutBrowser, startBrowserSession } from './browserSession';
 import { usePane, type Pane, type Source } from './pane';
 import { useDesktop } from './useDesktop';
 import type { DesktopData } from './desktopSource';
@@ -31,19 +38,36 @@ import './messages';
 import '@renderer/styles.css';
 import './web.css';
 
+const emptyLibrary = { profiles: [] };
 const TerminalDialog = lazy(() => import('./TerminalDialog'));
 
 const BrowserApp = ({
   initial,
   source,
   snapshot: desktopSnapshot,
+  signOut,
+  enterprise = false,
 }: {
   initial: Preferences;
   source: DesktopSource | undefined;
   snapshot: DesktopData | undefined;
+  signOut?: () => void;
+  enterprise?: boolean;
 }) => {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(initial);
+  const enterpriseCatalog = useEnterpriseCatalog(enterprise);
+  const enterpriseRequest = useRef<AbortController | null>(null);
+  const [enterpriseConnecting, setEnterpriseConnecting] = useState(false);
+  const [enterpriseProblem, setEnterpriseProblem] = useState('');
+  const [enterprisePrompt, setEnterprisePrompt] = useState<{
+    id: string;
+    name: string;
+    side: 'left' | 'right';
+    reconnectId: string | undefined;
+    challenge: EnterpriseCredentialPrompt;
+  }>();
+  useEffect(() => () => enterpriseRequest.current?.abort(), []);
   const [dialog, setDialog] = useState<'settings' | 'connections'>();
   const [targetSide, setTargetSide] = useState<'left' | 'right'>('right');
   const [active, activate] = useState<'left' | 'right'>('right');
@@ -53,8 +77,8 @@ const BrowserApp = ({
   const storageError = () => setFailure(t('web.storage'));
   const shortcuts = settings.keyboardShortcuts ?? webDefaultShortcuts;
   const rememberPaths = settings.rememberPaths !== false;
-  const left = usePane('left', storageError, rememberPaths);
-  const right = usePane('right', storageError, rememberPaths);
+  const left = usePane('left', storageError, rememberPaths, enterprise);
+  const right = usePane('right', storageError, rememberPaths, enterprise);
   const transfers = useTransfers(settings.conflictPolicy ?? 'ask', (batch, count) => {
     if (count !== undefined) setNotice(t('web.copied', { count }));
     for (const pane of [left, right]) {
@@ -73,7 +97,11 @@ const BrowserApp = ({
   const { profiles } = settings;
   const desktopProfiles = desktop.data?.profiles ?? [];
   const allProfiles = [...profiles, ...desktopProfiles];
-  const snapshot = librarySnapshot(settings, desktopProfiles, t('web.browserProfiles'));
+  const snapshot = librarySnapshot(
+    settings,
+    desktopProfiles,
+    enterprise ? '' : t('web.browserProfiles'),
+  );
   const [connection, setConnection] = useState<{
     profile: WebProfile;
     existing: boolean;
@@ -86,7 +114,67 @@ const BrowserApp = ({
   };
   const showConnections = (side: 'left' | 'right') => {
     setTargetSide(side);
+    setEnterpriseProblem('');
     setDialog('connections');
+  };
+  const denyEnterprise = (pane: Pane, id: string, reconnectId?: string) => {
+    if (reconnectId) {
+      pane.forgetPausedEnterprise(reconnectId, id);
+      setFailure(t('web.enterpriseDenied'));
+    }
+    setEnterpriseProblem('web.enterpriseDenied');
+    void enterpriseCatalog.refresh();
+  };
+  const openEnterprise = async (
+    pane: Pane,
+    id: string,
+    chosenName?: string,
+    reconnectId?: string,
+  ) => {
+    if (!enterprise || enterpriseRequest.current || enterprisePrompt) return;
+    const controller = new AbortController();
+    enterpriseRequest.current = controller;
+    setEnterpriseConnecting(true);
+    setEnterpriseProblem('');
+    setFailure('');
+    setNotice('');
+    const catalog =
+      enterpriseCatalog.status.kind === 'ready' ? enterpriseCatalog.status.catalog : undefined;
+    const previous = pane.listing?.source;
+    const name =
+      chosenName ??
+      catalog?.connections.find((item) => item.id === id)?.name ??
+      (previous?.kind === 'remote' ? previous.name : t('web.enterpriseConnection'));
+    try {
+      const session = await connectEnterprise(id, controller.signal);
+      if (controller.signal.aborted) {
+        void disconnect(session.sessionId).catch(() => undefined);
+        return;
+      }
+      pane.attachEnterprise(session, id, name, reconnectId);
+      activate(pane.side);
+      if (!reconnectId) setDialog(undefined);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const status = error instanceof EnterpriseConnectionError ? error.status : 0;
+      if (error instanceof EnterpriseConnectionError && error.challenge) {
+        setEnterprisePrompt({ id, name, side: pane.side, reconnectId, challenge: error.challenge });
+        return;
+      }
+      if (status === 403 || status === 404) {
+        denyEnterprise(pane, id, reconnectId);
+        return;
+      }
+      const message =
+        status === 503 ? 'web.enterpriseUnavailable' : 'web.enterpriseConnectionFailed';
+      setEnterpriseProblem(message);
+      if (reconnectId) setFailure(t(message));
+    } finally {
+      if (enterpriseRequest.current === controller) {
+        enterpriseRequest.current = null;
+        if (!controller.signal.aborted) setEnterpriseConnecting(false);
+      }
+    }
   };
   const closeTab = (pane: Pane, id: string, source: Source | undefined) => {
     if (source && transfers.isUsing(source)) {
@@ -183,6 +271,11 @@ const BrowserApp = ({
           >
             <Icon name="Settings" />
           </button>
+          {signOut && (
+            <button type="button" onClick={signOut}>
+              {t('web.authSignOut')}
+            </button>
+          )}
         </div>
       </header>
       <section className="workspace">
@@ -192,6 +285,7 @@ const BrowserApp = ({
             if (
               dialog ||
               connection ||
+              enterprisePrompt ||
               (event.target as HTMLElement).closest('input, select, textarea')
             )
               return;
@@ -229,7 +323,13 @@ const BrowserApp = ({
                   (other.listing.source.kind === 'local' || other.listing.source.capabilities.write)
                 }
                 isUsing={transfers.isUsing}
-                onReconnect={(id, profile) =>
+                enterpriseConnecting={enterpriseConnecting || !!enterprisePrompt}
+                onReconnect={(id, source) => {
+                  if (source.kind === 'enterprise') {
+                    void openEnterprise(pane, source.connectionId, undefined, id);
+                    return;
+                  }
+                  const profile = source.profile;
                   setConnection({
                     profile:
                       profiles.find(
@@ -244,12 +344,12 @@ const BrowserApp = ({
                     existing: false,
                     side: pane.side,
                     reconnectId: id,
-                  })
-                }
+                  });
+                }}
                 onClose={(id, source) => closeTab(pane, id, source)}
                 onTerminal={(session) => setTerminal(session)}
                 onConnect={() => showConnections(pane.side)}
-                library={snapshot}
+                library={enterprise ? emptyLibrary : snapshot}
                 onOpenProfile={(id) => openProfile(id, pane.side)}
                 onCopy={(entries, move) => copy(pane, other, entries, move)}
                 onDrag={(entries) => {
@@ -317,6 +417,18 @@ const BrowserApp = ({
           snapshot={snapshot}
           settings={settings}
           desktop={desktop}
+          {...(enterprise && {
+            enterprise: {
+              status: enterpriseCatalog.status,
+              connecting: enterpriseConnecting,
+              problem: enterpriseProblem,
+              onConnect: (id: string, name: string) => void openEnterprise(target, id, name),
+              onRefresh: () => {
+                setEnterpriseProblem('');
+                void enterpriseCatalog.refresh();
+              },
+            },
+          })}
           applyImport={applyImport}
           onImportError={setFailure}
           activeSession={
@@ -334,6 +446,36 @@ const BrowserApp = ({
           onOpen={(id) => openProfile(id, target.side)}
           onConnect={(profile) => setConnection({ profile, existing: false, side: target.side })}
           onClose={() => setDialog(undefined)}
+        />
+      )}
+      {enterprisePrompt && (
+        <EnterpriseCredentialDialog
+          key={enterprisePrompt.id}
+          connectionId={enterprisePrompt.id}
+          name={enterprisePrompt.name}
+          initial={enterprisePrompt.challenge}
+          onClose={() => setEnterprisePrompt(undefined)}
+          onDenied={() => {
+            setEnterprisePrompt(undefined);
+            denyEnterprise(
+              enterprisePrompt.side === 'left' ? left : right,
+              enterprisePrompt.id,
+              enterprisePrompt.reconnectId,
+            );
+          }}
+          onConnected={(session, saveFailed) => {
+            const pane = enterprisePrompt.side === 'left' ? left : right;
+            pane.attachEnterprise(
+              session,
+              enterprisePrompt.id,
+              enterprisePrompt.name,
+              enterprisePrompt.reconnectId,
+            );
+            activate(enterprisePrompt.side);
+            setEnterprisePrompt(undefined);
+            if (!enterprisePrompt.reconnectId) setDialog(undefined);
+            if (saveFailed) setFailure(t('vault.saveFailed'));
+          }}
         />
       )}
       {connection && (
@@ -376,16 +518,93 @@ const BrowserApp = ({
   );
 };
 
+const SessionNotice = ({
+  message,
+  signIn,
+  retry,
+}: {
+  message: string;
+  signIn?: boolean;
+  retry?: () => void;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <main className="app-shell web-shell">
+      <section className="web-session-notice">
+        <h1>OpenSCP</h1>
+        <p role="status">{t(message)}</p>
+        {signIn && <a href="/auth/login">{t('web.authSignIn')}</a>}
+        {retry && <button onClick={retry}>{t('toolbar.retry')}</button>}
+      </section>
+    </main>
+  );
+};
+
 const start = async () => {
-  const [saved, source, snapshot] = await Promise.all([
-    restore('preferences').catch(() => undefined),
-    restore('desktopDatabase').catch(() => undefined),
-    restore('desktopSnapshot').catch(() => undefined),
-  ]);
-  const initial = saved ?? defaults;
-  await i18n.changeLanguage(initial.language);
-  const root = document.getElementById('root');
-  if (root)
-    createRoot(root).render(<BrowserApp initial={initial} source={source} snapshot={snapshot} />);
+  const node = document.getElementById('root');
+  if (!node) return;
+  const root = createRoot(node);
+  const signedOut = () => root.render(<SessionNotice message="web.authNeeded" signIn />);
+  const reload = () => window.location.reload();
+
+  const startup = await startBrowserSession().catch(() => undefined);
+  if (!startup) {
+    root.render(<SessionNotice message="web.authUnavailable" retry={reload} />);
+    return;
+  }
+  if (startup.kind === 'signedOut') {
+    signedOut();
+    return;
+  }
+
+  const session = startup.kind === 'authenticated' ? startup.session : undefined;
+  if (session) {
+    session.signal.addEventListener(
+      'abort',
+      () => {
+        vault.lock();
+        flushSync(signedOut);
+      },
+      { once: true },
+    );
+    session.watch();
+  }
+  const signOut = session
+    ? function logout() {
+        const finish = signOutBrowser(session);
+        root.render(<SessionNotice message="web.authSigningOut" />);
+        void finish.then(signedOut, () => {
+          root.render(<SessionNotice message="web.authLogoutUnavailable" retry={logout} />);
+        });
+      }
+    : undefined;
+
+  const read = <Value,>(promise: Promise<Value>): Promise<Value | undefined> =>
+    session ? promise : promise.catch(() => undefined);
+  try {
+    const [saved, source, snapshot] = await Promise.all([
+      read(restore('preferences')),
+      read(restore('desktopDatabase')),
+      read(restore('desktopSnapshot')),
+    ]);
+    if (session?.signal.aborted) return;
+    const initial = saved ?? defaults;
+    await i18n.changeLanguage(initial.language);
+    if (!session?.signal.aborted)
+      root.render(
+        <BrowserApp
+          initial={initial}
+          source={source}
+          snapshot={snapshot}
+          enterprise={session?.enterprise ?? false}
+          {...(signOut ? { signOut } : {})}
+        />,
+      );
+  } catch {
+    if (!session?.signal.aborted) {
+      session?.end(false);
+      root.render(<SessionNotice message="web.storage" retry={reload} />);
+    }
+  }
 };
 void start();

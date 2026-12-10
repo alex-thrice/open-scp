@@ -1,0 +1,41 @@
+{{- $root := . }}
+{{- range $name, $component := dict "web" .Values.web "admin-api" .Values.adminApi "admin-ui" .Values.adminUi }}
+{{- if $component.ingress.enabled }}
+{{- $labels := dict "root" $root "component" $name }}
+{{- $host := include "openscp.originAuthority" (dict "url" $component.publicUrl "field" (printf "%s.publicUrl" $name)) }}
+{{- if contains ":" $host }}
+{{- fail (printf "%s.publicUrl must use the default HTTPS port when Ingress is enabled" $name) }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "openscp.componentName" $labels }}
+  labels:
+    {{- include "openscp.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name | quote }}
+  {{- with $component.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $component.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      secretName: {{ required (printf "%s.ingress.tlsSecretName is required for HTTPS Ingress" $name) $component.ingress.tlsSecretName | quote }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "openscp.componentName" $labels }}
+                port:
+                  name: http
+{{- end }}
+{{- end }}

@@ -1,0 +1,92 @@
+global:
+  logLevel: info
+  imagePullSecrets: []
+  caBundle:
+    configMapName: ''
+    key: ca.crt
+
+keycloak:
+  issuer: https://keycloak.example.invalid/realms/openscp
+
+web:
+  image:
+    repository: docker.io/alexthrice/openscp-web
+    tag: latest
+    pullPolicy: Always
+  publicUrl: https://files.example.invalid
+  clientId: openscp-web
+  secrets:
+    name: openscp-web
+    storageKey: storage-secret
+    clientSecretKey: ''
+  ingress:
+    enabled: false
+    className: ''
+    annotations: {}
+    tlsSecretName: ''
+  resources: {}
+
+adminApi:
+  image:
+    repository: docker.io/alexthrice/openscp-admin
+    tag: latest
+    pullPolicy: Always
+  replicaCount: 1
+  publicUrl: https://admin-api.example.invalid
+  authorizedClientIds: []
+  secrets:
+    name: openscp-admin-api
+    databaseUrlKey: database-url
+    catalogKeysKey: ''
+  secretKeyId: ''
+  directory:
+    clientId: ''
+    secretKey: ''
+  catalogCheckUrl: ''
+  metrics:
+    enabled: true
+    port: 9464
+  ingress:
+    enabled: false
+    className: ''
+    annotations: {}
+    tlsSecretName: ''
+  resources: {}
+
+adminUi:
+  image:
+    repository: docker.io/alexthrice/openscp-admin-ui
+    tag: latest
+    pullPolicy: Always
+  publicUrl: https://admin.example.invalid
+  clientId: openscp-admin-ui
+  secrets:
+    name: openscp-admin-ui
+    clientSecretKey: ''
+  metrics:
+    enabled: true
+    port: 9464
+  ingress:
+    enabled: false
+    className: ''
+    annotations: {}
+    tlsSecretName: ''
+  resources: {}
+
+integration:
+  existingSecret: openscp-enterprise-link
+  serviceTokenKey: service-token
+  catalogCheckTokenKey: catalog-check-token
+
+migrations:
+  enabled: true
+  existingSecret: openscp-admin-migrator
+  databaseUrlKey: database-url
+  resources: {}
+
+monitoring:
+  podMonitor:
+    enabled: false
+    interval: 15s
+    scrapeTimeout: 5s
+    additionalLabels: {}

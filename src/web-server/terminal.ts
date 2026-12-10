@@ -38,6 +38,10 @@ export class WebTerminal {
     return this.lifetime.signal.aborted;
   }
 
+  public get isOpen(): boolean {
+    return this.channel !== undefined && !this.closed;
+  }
+
   public readonly close = () => {
     if (this.closed) return;
     clearTimeout(this.timer);

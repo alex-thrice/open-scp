@@ -1,0 +1,101 @@
+// OpenSCP Enterprise Compose logs from one trusted Docker daemon.
+discovery.docker "openscp" {
+  host = "unix:///var/run/docker.sock"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project"]
+  }
+}
+
+discovery.relabel "openscp_containers" {
+  targets = discovery.docker.openscp.targets
+
+  rule {
+    source_labels = [
+      "__meta_docker_container_label_com_docker_compose_project",
+      "__meta_docker_container_label_com_docker_compose_service",
+    ]
+    separator = ";"
+    regex     = "^(openscp-enterprise|openscp-enterprise-demo);(web|admin|admin-ui)$"
+    action    = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+
+  rule {
+    target_label = "job"
+    replacement  = "openscp-backend"
+  }
+}
+
+discovery.relabel "openscp_stream" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "openscp" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.openscp_containers.output
+  relabel_rules = discovery.relabel.openscp_stream.rules
+  forward_to    = [loki.process.openscp.receiver]
+}
+
+loki.process "openscp" {
+  stage.match {
+    selector            = "{job=\"openscp-backend\",stream!=\"stdout\"}"
+    action              = "drop"
+    drop_counter_reason = "openscp_non_stdout"
+  }
+
+  stage.json {
+    expressions = {
+      service = "service",
+      level   = "level",
+    }
+    drop_malformed = true
+  }
+
+  stage.labels {
+    values = {
+      service = "",
+      level   = "",
+    }
+  }
+
+  stage.match {
+    selector            = "{job=\"openscp-backend\",service!~\"web|admin-api|admin-ui\"}"
+    action              = "drop"
+    drop_counter_reason = "openscp_unknown_service"
+  }
+
+  stage.match {
+    selector            = "{job=\"openscp-backend\",level!~\"debug|info|warn|error\"}"
+    action              = "drop"
+    drop_counter_reason = "openscp_unknown_level"
+  }
+
+  stage.label_keep {
+    values = ["job", "compose_project", "compose_service", "service", "level"]
+  }
+
+  forward_to = [loki.write.openscp.receiver]
+}
+
+loki.write "openscp" {
+  endpoint {
+    url = sys.env("OPENSCP_LOKI_PUSH_URL")
+  }
+}

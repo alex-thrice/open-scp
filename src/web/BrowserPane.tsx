@@ -12,9 +12,8 @@ import type { Appearance } from '@shared/ipc/workspace';
 import type { KeyboardShortcuts } from '@shared/models/keyboard-shortcuts';
 import type { LocalDirectoryEntry } from '@shared/ipc/contracts';
 import { supportsLocalFolders } from './local';
-import { sourceLabel, type Pane, type Source } from './pane';
+import { sourceLabel, type Pane, type Source, type RemoteConnection } from './pane';
 import { cleanPath, parentPath } from './copy';
-import type { WebProfile } from './profiles';
 
 const browserDragType = 'application/x-openscp-web';
 
@@ -31,6 +30,7 @@ export const BrowserPane = ({
   isUsing,
   onClose,
   onReconnect,
+  enterpriseConnecting,
   onTerminal,
   onDrag,
   onDragEnd,
@@ -48,7 +48,8 @@ export const BrowserPane = ({
   onCopy: (entries: LocalDirectoryEntry[], move?: boolean) => void;
   isUsing: (source: Source) => boolean;
   onClose: (id: string, source: Source | undefined) => void;
-  onReconnect: (id: string, profile: WebProfile) => void;
+  onReconnect: (id: string, connection: RemoteConnection) => void;
+  enterpriseConnecting: boolean;
   onTerminal: (session: { id: string; name: string; directory: string }) => void;
   onDrag: (entries: LocalDirectoryEntry[]) => void;
   onDragEnd: () => void;
@@ -162,7 +163,11 @@ export const BrowserPane = ({
     ? source.name
     : (source?.root.name ??
       pending?.root.name ??
-      paused?.profile.name ??
+      (paused?.kind === 'remote'
+        ? paused.profile.name
+        : paused
+          ? t('web.enterpriseConnection')
+          : undefined) ??
       t(right ? 'ui.connections' : 'ui.computer'));
   const closeLabel = t('web.closeFolder');
   const localButton = supportsLocalFolders() ? (
@@ -205,7 +210,11 @@ export const BrowserPane = ({
               <button aria-pressed={tab.id === pane.id} onClick={() => pane.switchTab(tab.id)}>
                 {sourceLabel(tab.listing?.source) ??
                   tab.pending?.root.name ??
-                  tab.paused?.profile.name ??
+                  (tab.paused?.kind === 'remote'
+                    ? tab.paused.profile.name
+                    : tab.paused
+                      ? t('web.enterpriseConnection')
+                      : undefined) ??
                   t('web.emptyTab')}
               </button>
               {(pane.tabs.length > 1 || tab.listing || tab.pending || tab.paused) && (
@@ -236,7 +245,7 @@ export const BrowserPane = ({
           {listing || pending ? (
             <div className="web-line">
               <span className="source-state">
-                {isRemote ? source.profile.kind.toUpperCase() : t('ui.local')}
+                {isRemote ? source.protocol.toUpperCase() : t('ui.local')}
               </span>
               {!isRemote && (
                 <button
@@ -254,7 +263,7 @@ export const BrowserPane = ({
                   {t('web.allowWrite')}
                 </button>
               )}
-              {isRemote && source.profile.kind === 'sftp' && (
+              {isRemote && source.protocol === 'sftp' && (
                 <button
                   className="icon-button"
                   title={t('web.openTerminal')}
@@ -274,10 +283,13 @@ export const BrowserPane = ({
               {isRemote && (
                 <button
                   className="icon-button"
-                  disabled={editingLocked}
+                  disabled={
+                    editingLocked ||
+                    (source.connection.kind === 'enterprise' && enterpriseConnecting)
+                  }
                   title={t('web.reconnect')}
                   aria-label={t('web.reconnect')}
-                  onClick={() => onReconnect(pane.id, source.profile)}
+                  onClick={() => onReconnect(pane.id, source.connection)}
                 >
                   <Icon name="RefreshCw" />
                 </button>
@@ -387,11 +399,19 @@ export const BrowserPane = ({
           <div className="panel-state web-empty">
             <Icon name="ShieldCheck" />
             <p>{t('web.restoreRemoteTab')}</p>
-            <code>{paused.path}</code>
+            {paused.kind === 'remote' && <code>{paused.path}</code>}
             <button
               type="button"
               className="primary"
-              onClick={() => onReconnect(pane.id, paused.profile)}
+              disabled={paused.kind === 'enterprise' && enterpriseConnecting}
+              onClick={() =>
+                onReconnect(
+                  pane.id,
+                  paused.kind === 'enterprise'
+                    ? paused
+                    : { kind: 'personal', profile: paused.profile },
+                )
+              }
             >
               <Icon name="Plug" />
               {t('web.reconnect')}

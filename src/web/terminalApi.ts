@@ -1,5 +1,6 @@
 import { i18n } from '@renderer/i18n';
 import { serverError, sessionHeaders } from './api';
+import { sessionFetch } from './browserSession';
 
 export interface TerminalSize {
   cols: number;
@@ -13,7 +14,7 @@ const terminalRequest = async (
   body?: string | Uint8Array<ArrayBuffer>,
   signal?: AbortSignal,
 ) => {
-  const response = await fetch('/api/remote/terminal/' + action, {
+  const response = await sessionFetch('/api/remote/terminal/' + action, {
     method: action === 'stream' ? 'GET' : 'POST',
     headers: {
       ...sessionHeaders(session),

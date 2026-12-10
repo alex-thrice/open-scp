@@ -1,12 +1,22 @@
 import {
   Agent as HttpAgent,
+  type AgentOptions as HttpAgentOptions,
   request as httpRequest,
   type ClientRequest,
   type IncomingMessage,
 } from 'node:http';
-import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
+import {
+  Agent as HttpsAgent,
+  request as httpsRequest,
+  type AgentOptions as HttpsAgentOptions,
+} from 'node:https';
 import { applicationErrorCodes } from '@shared/errors/application-error';
 import { ApplicationError } from '../ipc/application-error';
+
+export interface HttpAgentFactory {
+  http(options: HttpAgentOptions): HttpAgent;
+  https(options: HttpsAgentOptions): HttpsAgent;
+}
 
 export interface HttpPending {
   readonly request: ClientRequest;
@@ -15,12 +25,15 @@ export interface HttpPending {
 }
 
 export class HttpClient {
-  private readonly http = new HttpAgent({ keepAlive: true, maxSockets: 4 });
+  private readonly http: HttpAgent;
   private readonly https: HttpsAgent;
   private readonly active = new Set<ClientRequest>();
   private closed = false;
-  public constructor(certificateAuthorities?: string[]) {
-    this.https = new HttpsAgent({ keepAlive: true, maxSockets: 4, ca: certificateAuthorities });
+  public constructor(certificateAuthorities?: string[], agents?: HttpAgentFactory) {
+    const httpOptions = { keepAlive: true, maxSockets: 4 };
+    const httpsOptions = { ...httpOptions, ca: certificateAuthorities };
+    this.http = agents?.http(httpOptions) ?? new HttpAgent(httpOptions);
+    this.https = agents?.https(httpsOptions) ?? new HttpsAgent(httpsOptions);
   }
   public start(
     url: URL,

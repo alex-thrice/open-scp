@@ -1,0 +1,371 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #17273a;
+  background: #f3f6fa;
+  font-size: 15px;
+  line-height: 1.5;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+a {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+:focus-visible {
+  outline: 3px solid #1972c3;
+  outline-offset: 3px;
+}
+.top {
+  min-height: 64px;
+  padding: 12px clamp(20px, 5vw, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #112f4f;
+  color: #f6faff;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 680;
+}
+.brand svg {
+  width: 26px;
+  height: 26px;
+  stroke: #9dcaff;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gate {
+  width: min(100% - 32px, 520px);
+  margin: clamp(36px, 10vh, 124px) auto;
+}
+.gate .panel {
+  padding: clamp(24px, 6vw, 42px);
+}
+.gate h1 {
+  margin-top: 0;
+  font-size: 27px;
+}
+.primary,
+.secondary {
+  display: inline-block;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  text-decoration: none;
+  font-weight: 630;
+}
+.primary {
+  background: #1d5eaa;
+  color: white;
+}
+.primary:hover {
+  background: #174e8d;
+}
+.secondary {
+  background: white;
+  color: #193b5d;
+  border-color: #b7c8db;
+}
+.secondary:hover {
+  background: #eaf3ff;
+}
+.top .secondary {
+  background: transparent;
+  color: #fff;
+  border-color: #6787ad;
+}
+.top .secondary:hover {
+  background: #294d73;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 235px) minmax(0, 1fr);
+  min-height: calc(100dvh - 64px);
+}
+nav {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 30px 16px;
+  background: #eaf0f8;
+  border-right: 1px solid #d5deeb;
+}
+nav button {
+  text-align: left;
+  border: 0;
+  border-radius: 5px;
+  padding: 9px 13px;
+  background: transparent;
+  color: #2b4562;
+}
+nav button:hover {
+  background: #dce8f8;
+}
+nav button[aria-current='page'] {
+  background: #d5e5fb;
+  color: #154e89;
+  font-weight: 700;
+}
+.content {
+  padding: 28px clamp(18px, 5vw, 50px) 48px;
+}
+h1 {
+  margin: 0 0 22px;
+  line-height: 1.2;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+h2 span {
+  color: #536981;
+  font-size: 14px;
+  margin-left: 5px;
+  font-weight: 500;
+}
+.panel {
+  background: white;
+  border: 1px solid #dae3ef;
+  border-radius: 10px;
+  padding: 22px;
+  margin-bottom: 18px;
+}
+.table-scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+th,
+td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #e1e7ef;
+  vertical-align: top;
+}
+th {
+  color: #3b526e;
+  background: #f2f6fb;
+  font-weight: 650;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+.empty {
+  color: #52657a;
+  margin-bottom: 0;
+}
+.roles {
+  padding-left: 1.4em;
+}
+dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 18px;
+  margin-bottom: 0;
+}
+dt {
+  color: #52657a;
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.warning {
+  padding: 12px 14px;
+  border: 1px solid #d8aa71;
+  border-radius: 6px;
+  background: #fff7ec;
+  color: #623e1a;
+}
+.banner {
+  margin: 12px clamp(16px, 5vw, 56px);
+}
+@media (max-width: 680px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  nav {
+    flex-direction: row;
+    overflow: auto;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid #d5deeb;
+  }
+  nav button {
+    white-space: nowrap;
+  }
+  dl {
+    grid-template-columns: 1fr;
+  }
+}
+
+.directory-toolbar,
+.directory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.directory-toolbar,
+.directory > .directory-actions {
+  margin-bottom: 14px;
+}
+.directory-toolbar {
+  align-items: end;
+}
+.directory-field {
+  display: grid;
+  min-width: 0;
+  width: min(100%, 340px);
+  gap: 4px;
+}
+.directory-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid #b7c8db;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+}
+.directory-actions [aria-pressed='true'] {
+  background: #d5e5fb;
+  border-color: #b7c8db;
+  color: #154e89;
+}
+.directory-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #15598e;
+  text-align: left;
+  text-decoration: underline;
+}
+.directory-freshness {
+  color: #52657a;
+}
+.directory .panel .directory-actions {
+  margin-top: 16px;
+}
+
+.catalog-toolbar,
+.catalog-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.catalog-toolbar {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.catalog-toolbar h2 {
+  margin-bottom: 0;
+}
+.catalog-actions .secondary,
+.catalog-actions .danger {
+  padding: 5px 9px;
+}
+.danger {
+  display: inline-block;
+  padding: 8px 14px;
+  border: 1px solid #e4b7b7;
+  border-radius: 6px;
+  background: #fff;
+  color: #982421;
+  font-weight: 630;
+}
+.danger:hover {
+  background: #fff0ef;
+}
+.catalog-form fieldset {
+  display: grid;
+  gap: 14px;
+  max-width: 550px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.catalog-field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.catalog-field > span {
+  color: #52657a;
+  font-size: 0.9rem;
+}
+.catalog-field input,
+.catalog-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid #b7c8db;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+}
+.catalog-option {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.catalog-form p {
+  margin: 0;
+}
+
+.access-options {
+  display: grid;
+  gap: 8px;
+}
+
+.effective-result {
+  margin-top: 20px;
+}
+
+.operation-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.operation-filters > .catalog-actions {
+  grid-column: 1 / -1;
+}
+.operation-policy-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 8px 14px;
+}
+.operation-policy-options > strong {
+  grid-column: 1 / -1;
+}
+.audit-event-path {
+  min-width: 180px;
+  max-width: 34ch;
+  overflow-wrap: anywhere;
+}

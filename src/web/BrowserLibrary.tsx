@@ -27,6 +27,7 @@ import {
 } from './profiles';
 import type { Preferences } from './storage';
 import type { Desktop } from './useDesktop';
+import { EnterpriseLibraryDialog, type EnterpriseLibraryControls } from './EnterpriseLibraryDialog';
 import { DesktopButtons, readImportFile, type ImportData } from './ImportButtons';
 
 export const browserFolders = (settings: Preferences) => [
@@ -42,7 +43,7 @@ export const librarySnapshot = (
   desktop: readonly WebProfile[],
   browserLabel: string,
 ): LibrarySnapshot => {
-  const group = (source: string, folder: string) => (folder ? source + ' / ' + folder : source);
+  const group = (source: string, folder: string) => [source, folder].filter(Boolean).join(' / ');
   const items = [...settings.profiles, ...desktop];
   const readOnly = new Set(desktop.map((item) => item.id));
   return {
@@ -83,6 +84,7 @@ export const BrowserLibrary = ({
   desktop,
   activeSession,
   applyImport,
+  enterprise,
   onImportError,
 }: {
   snapshot: LibrarySnapshot;
@@ -96,6 +98,7 @@ export const BrowserLibrary = ({
   activeSession?:
     { name: string; side: 'left' | 'right'; busy: boolean; disconnect: () => void } | undefined;
   applyImport: (data: ImportData) => string;
+  enterprise?: EnterpriseLibraryControls;
   onImportError: (message: string) => void;
 }) => {
   const { t } = useTranslation();
@@ -113,6 +116,7 @@ export const BrowserLibrary = ({
         return { savedProfileId: copy.id };
       }
       case 'delete-profile':
+        if (!profiles.some((profile) => profile.id === request.profileId)) return;
         update({
           ...settings,
           profiles: profiles.filter((profile) => profile.id !== request.profileId),
@@ -161,69 +165,87 @@ export const BrowserLibrary = ({
         }
     }
   };
+  const sessionControls = activeSession && (
+    <div className="web-library-source">
+      <span>
+        <Icon name="Plug" />
+        {t('ui.' + activeSession.side)} · {activeSession.name}
+      </span>
+      <div className="button-group">
+        <button disabled={activeSession.busy} onClick={activeSession.disconnect}>
+          {t('connections.disconnect')}
+        </button>
+      </div>
+    </div>
+  );
+  const desktopControls = <DesktopButtons desktop={desktop} />;
+  const fileImport = {
+    label: t('web.importJson'),
+    pasteLabel: t('webProfiles.paste'),
+    disabled: desktop.busy,
+    read: async (file: File) => {
+      setError(null);
+      try {
+        return applyImport(await readImportFile(file));
+      } catch {
+        setError('web.invalid');
+        onImportError(t('web.invalid'));
+        return '';
+      }
+    },
+  };
+  const renderEditor = (id: string, close: () => void) => (
+    <BrowserEditor
+      key={id}
+      profile={profiles.find((item) => item.id === id)}
+      folders={folders}
+      onClose={() => {
+        setError(null);
+        close();
+      }}
+      onConnect={onConnect}
+      onSave={(profile) => {
+        update({
+          ...settings,
+          profiles: [...profiles.filter((item) => item.id !== profile.id), profile],
+        });
+        close();
+      }}
+    />
+  );
+  const common = {
+    snapshot,
+    run,
+    errorKey: error,
+    onClose,
+    onOpen,
+    canExport: profiles.length > 0 || folders.length > 0,
+    fileImport,
+    renderEditor,
+  };
+  if (enterprise) {
+    return (
+      <EnterpriseLibraryDialog
+        {...common}
+        corporate={enterprise}
+        sessionControls={sessionControls}
+        desktopControls={desktopControls}
+        folderNames={folders}
+      />
+    );
+  }
   return (
     <ProfileLibraryDialog
-      snapshot={snapshot}
-      run={run}
-      errorKey={error}
-      onClose={onClose}
-      onOpen={onOpen}
+      {...common}
       showConnect
-      canExport={profiles.length > 0 || folders.length > 0}
       sourceControls={
         <div className="web-library-sources">
-          {activeSession && (
-            <div className="web-library-source">
-              <span>
-                <Icon name="Plug" />
-                {t('ui.' + activeSession.side)} · {activeSession.name}
-              </span>
-              <div className="button-group">
-                <button disabled={activeSession.busy} onClick={activeSession.disconnect}>
-                  {t('connections.disconnect')}
-                </button>
-              </div>
-            </div>
-          )}
-          <DesktopButtons desktop={desktop} />
+          {sessionControls}
+          {desktopControls}
         </div>
       }
-      fileImport={{
-        label: t('web.importJson'),
-        pasteLabel: t('webProfiles.paste'),
-        disabled: desktop.busy,
-        read: async (file) => {
-          setError(null);
-          try {
-            return applyImport(await readImportFile(file));
-          } catch {
-            setError('web.invalid');
-            onImportError(t('web.invalid'));
-            return '';
-          }
-        },
-      }}
       hint={t('web.libraryHint')}
       archiveHint={t('web.archiveHint')}
-      renderEditor={(id, close) => (
-        <BrowserEditor
-          key={id}
-          profile={profiles.find((item) => item.id === id)}
-          folders={folders}
-          onClose={() => {
-            setError(null);
-            close();
-          }}
-          onConnect={onConnect}
-          onSave={(profile) => {
-            update({
-              ...settings,
-              profiles: [...profiles.filter((item) => item.id !== profile.id), profile],
-            });
-            close();
-          }}
-        />
-      )}
     />
   );
 };

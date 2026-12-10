@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { sessionSignal } from './browserSession';
 import { i18n } from '@renderer/i18n';
 import { formatSize } from '@renderer/i18n/format';
 import type { LocalDirectoryEntry } from '@shared/ipc/contracts';
+import { enterpriseConnectInputSchema } from '@shared/enterprise-catalog';
 import { absoluteRemotePathSchema } from '@shared/models/absolute-remote-path';
 import type { PaneSide } from '@renderer/components/workspace-layout';
 import {
@@ -24,13 +26,17 @@ import {
 import { profileKey, storedWebProfile, type WebProfile } from './profiles';
 import { restore, save, type SavedFolder, type SavedPane, type SavedRemoteTab } from './storage';
 
+export type RemoteConnection =
+  { kind: 'personal'; profile: WebProfile } | { kind: 'enterprise'; connectionId: string };
+
 export type Source =
   | { kind: 'local'; root: FileSystemDirectoryHandle }
   | {
       kind: 'remote';
       id: string;
       name: string;
-      profile: WebProfile;
+      connection: RemoteConnection;
+      protocol: RemoteSession['kind'];
       endpoint: string;
       rootPath: string;
       capabilities: RemoteSession['capabilities'];
@@ -96,13 +102,15 @@ const serializePane = (tabs: readonly Tab[], active: string): SavedPane => ({
   active,
   tabs: tabs.map((tab) => {
     const source = tab.listing?.source;
-    const remote =
-      source?.kind === 'remote' && tab.listing
-        ? { profile: source.profile, path: tab.listing.path }
-        : tab.paused;
-    const profile = storedWebProfile(remote?.profile);
-    if (remote && profile)
-      return { id: tab.id, location: { kind: 'remote', profile, path: remote.path } };
+    const remote = source?.kind === 'remote' ? source.connection : undefined;
+    if (remote?.kind === 'enterprise') {
+      return { id: tab.id, location: { kind: 'enterprise', connectionId: remote.connectionId } };
+    }
+    if (tab.paused?.kind === 'enterprise') return { id: tab.id, location: tab.paused };
+    const profile = storedWebProfile(remote?.profile ?? tab.paused?.profile);
+    const path = remote ? tab.listing?.path : tab.paused?.path;
+    if (profile && path !== undefined)
+      return { id: tab.id, location: { kind: 'remote', profile, path } };
     const folder =
       source?.kind === 'local' && tab.listing
         ? { root: source.root, path: tab.listing.path }
@@ -116,6 +124,7 @@ const restoreLayout = (
   layout: SavedPane | undefined,
   side: PaneSide,
   fallback: SavedFolder | undefined,
+  enterprise: boolean,
 ) => {
   const tabs: Tab[] = [];
   if (Array.isArray(layout?.tabs)) {
@@ -127,7 +136,12 @@ const restoreLayout = (
       if (saved.location?.kind === 'remote') {
         const profile = storedWebProfile(saved.location.profile);
         if (profile && absoluteRemotePathSchema.safeParse(saved.location.path).success)
-          tab.paused = { profile, path: saved.location.path };
+          tab.paused = { kind: 'remote', profile, path: saved.location.path };
+      } else if (enterprise && saved.location?.kind === 'enterprise') {
+        const parsed = enterpriseConnectInputSchema.safeParse({
+          connectionId: saved.location.connectionId,
+        });
+        if (parsed.success) tab.paused = { kind: 'enterprise', ...parsed.data };
       } else if (
         saved.location?.kind === 'local' &&
         saved.location.folder?.root?.kind === 'directory'
@@ -141,7 +155,12 @@ const restoreLayout = (
   return tabs;
 };
 
-export const usePane = (side: PaneSide, storageError: () => void, rememberPaths: boolean) => {
+export const usePane = (
+  side: PaneSide,
+  storageError: () => void,
+  rememberPaths: boolean,
+  enterprise = false,
+) => {
   const remember = useRef(rememberPaths);
   remember.current = rememberPaths;
   const [tabs, setTabs] = useState<Tab[]>(() => [{ ...newTab(side), busy: true }]);
@@ -167,6 +186,7 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
   };
 
   const load = async (id: string, source: Source, input: string, fallback = false) => {
+    if (sessionSignal()?.aborted) return;
     const version = Symbol();
     generation.current.set(id, version);
     change(id, { busy: true, error: '' });
@@ -174,7 +194,7 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
       const prefix = input.replace(/\/+$/u, '') || '/';
       const path =
         source.kind === 'remote' &&
-        source.profile.kind === 's3' &&
+        source.protocol === 's3' &&
         input.endsWith('/') &&
         prefix !== '/'
           ? prefix + '/'
@@ -239,7 +259,7 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
       const layout = remember.current ? await restore(workspaceKey) : undefined;
       const fallback = layout ? undefined : await restore(side);
       if (!mounted) return;
-      const initial = restoreLayout(layout, side, fallback);
+      const initial = restoreLayout(layout, side, fallback, enterprise);
       replaceTabs(initial);
       setActive(initial.find((item) => item.id === layout?.active)?.id ?? initial[0]?.id ?? side);
       await Promise.all(
@@ -266,7 +286,7 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
       mounted = false;
       generation.current.clear();
     };
-  }, [side]);
+  }, [side, enterprise]);
 
   useEffect(() => {
     if (!restored) return;
@@ -326,7 +346,12 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
     if (tab.listing) await load(tab.id, tab.listing.source, path);
   };
 
-  const attach = (session: RemoteSession, profile: WebProfile, reconnectId?: string) => {
+  const attach = (
+    session: RemoteSession,
+    connection: RemoteConnection,
+    name: string,
+    reconnectId?: string,
+  ) => {
     const current = tabsRef.current.find(({ id }) => id === (reconnectId ?? tab.id));
     if (reconnectId && !current) {
       void disconnect(session.sessionId).catch(() => undefined);
@@ -337,6 +362,8 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
       reconnectId &&
       current &&
       previous?.kind === 'remote' &&
+      connection.kind === 'personal' &&
+      previous.connection.kind === 'personal' &&
       previous.endpoint === session.endpoint
     ) {
       void disconnect(previous.id).catch(() => undefined);
@@ -346,21 +373,45 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
       return;
     }
     const paused = reconnectId ? current?.paused : undefined;
+    const corporateReconnect = connection.kind === 'enterprise' && reconnectId !== undefined;
+    if (corporateReconnect && current) {
+      const match =
+        previous?.kind === 'remote'
+          ? previous.connection.kind === 'enterprise' &&
+            previous.connection.connectionId === connection.connectionId
+          : paused?.kind === 'enterprise' && paused.connectionId === connection.connectionId;
+      if (!match) {
+        void disconnect(session.sessionId).catch(() => undefined);
+        return;
+      }
+      generation.current.delete(current.id);
+      if (previous?.kind === 'remote') void disconnect(previous.id).catch(() => undefined);
+    }
     const id =
-      current && paused
+      current && (paused || corporateReconnect)
         ? current.id
         : !current || current.listing || current.pending || current.paused || current.busy
           ? add()
           : current.id;
+    const profile = connection.kind === 'personal' ? connection.profile : undefined;
     const path =
-      paused && profileKey(paused.profile) === profileKey(profile) ? paused.path : session.path;
+      paused?.kind === 'remote' && profile && profileKey(paused.profile) === profileKey(profile)
+        ? paused.path
+        : session.path;
+    const bucket =
+      profile?.kind === 's3'
+        ? profile.bucket
+        : connection.kind === 'enterprise' && session.kind === 's3'
+          ? session.path.split('/')[1]
+          : undefined;
     const source: Source = {
       kind: 'remote',
       id: session.sessionId,
-      name: profile.name,
-      profile,
+      name,
+      connection,
+      protocol: session.kind,
       endpoint: session.endpoint,
-      rootPath: profile.kind === 's3' && profile.bucket ? '/' + profile.bucket + '/' : '/',
+      rootPath: bucket ? '/' + bucket + '/' : '/',
       capabilities: session.capabilities,
     };
     change(id, {
@@ -371,6 +422,13 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
     });
     setActive(id);
     void load(id, source, path, true);
+  };
+
+  const forgetPausedEnterprise = (id: string, connectionId: string) => {
+    const paused = tabsRef.current.find((item) => item.id === id)?.paused;
+    if (paused?.kind === 'enterprise' && paused.connectionId === connectionId) {
+      change(id, { paused: undefined });
+    }
   };
 
   const refreshSource = (source: Source) => {
@@ -423,11 +481,15 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
     }
     if (action === 'delete' && !items.length) return;
     const target = childPath(path, name ?? '');
+    const signal = sessionSignal();
     change(tab.id, { busy: true, error: '' });
     try {
+      signal?.throwIfAborted();
       await requireWrite(source);
+      signal?.throwIfAborted();
       if (action === 'delete') {
         const volume = await deletionVolume(source, items);
+        signal?.throwIfAborted();
         if (
           !window.confirm(
             i18n.t('web.deleteVolume', volume) + '\n' + items.map((item) => item.name).join('\n'),
@@ -435,6 +497,7 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
         )
           return;
         for (const item of items) {
+          signal?.throwIfAborted();
           if (source.kind === 'remote')
             await remoteAction(source.id, action, item.path, undefined, item.kind === 'directory');
           else await deleteLocalEntry(source.root, item.path, item.kind === 'directory');
@@ -473,7 +536,15 @@ export const usePane = (side: PaneSide, storageError: () => void, rememberPaths:
     newTab: add,
     choose,
     navigate,
-    attach,
+    attach: (session: RemoteSession, profile: WebProfile, reconnectId?: string) =>
+      attach(session, { kind: 'personal', profile }, profile.name, reconnectId),
+    attachEnterprise: (
+      session: RemoteSession,
+      connectionId: string,
+      name: string,
+      reconnectId?: string,
+    ) => attach(session, { kind: 'enterprise', connectionId }, name, reconnectId),
+    forgetPausedEnterprise,
     refreshSource,
     allowWrite,
     saveFile,

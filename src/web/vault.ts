@@ -14,10 +14,9 @@ const envelopeSchema = z.strictObject({
   ciphertext: z.string().min(24),
 });
 const secret = z.string().min(1).max(65536);
-const entrySchema = z.strictObject({
-  id: z.string().min(1),
-  name: z.string(),
-  detail: z.string(),
+const itemFields = { id: z.string().min(1), name: z.string(), detail: z.string() };
+const personalEntry = z.strictObject({
+  ...itemFields,
   credentials: z.union([
     z.strictObject({ password: secret }),
     z.strictObject({
@@ -27,13 +26,41 @@ const entrySchema = z.strictObject({
     }),
   ]),
 });
+const corporateCredentials = z.strictObject({
+  password: secret,
+  username: z.string().min(1).max(512).optional(),
+});
+const corporateEntry = z.strictObject({
+  ...itemFields,
+  kind: z.literal('enterprise'),
+  credentials: corporateCredentials,
+});
+const entrySchema = z.union([personalEntry, corporateEntry]);
+
 export type VaultScope = 'desktop' | 'browser';
 export interface VaultItem {
   id: string;
   name: string;
   detail: string;
 }
-type Entry = VaultItem & { credentials: WebCredentials };
+export type CorporateCredentials = z.infer<typeof corporateCredentials>;
+
+interface CorporateVaultItem extends VaultItem {
+  kind: 'enterprise';
+}
+
+type Entry = z.infer<typeof entrySchema>;
+
+export const corporateVaultItem = (
+  connectionId: string,
+  challenge: { mode: 'password' | 'username-password'; scope: string },
+  name: string,
+): CorporateVaultItem => ({
+  id: JSON.stringify(['enterprise', connectionId, challenge.mode, challenge.scope]),
+  kind: 'enterprise',
+  name,
+  detail: 'OpenSCP Enterprise',
+});
 
 export const vaultItem = (
   scope: VaultScope,
@@ -255,20 +282,37 @@ export class PasswordVault {
     });
   }
 
-  async credentials(id: string) {
+  async credentials(id: string): Promise<WebCredentials> {
     await this.refresh();
     const entry = this.session?.entries.find((item) => item.id === id);
-    if (!entry) throw new Error('vault.changed');
+    if (!entry || 'kind' in entry) throw new Error('vault.changed');
+    if ('password' in entry.credentials) return entry.credentials;
+    const { sessionToken, ...keys } = entry.credentials;
+    return { ...keys, ...(sessionToken === undefined ? {} : { sessionToken }) };
+  }
+
+  async corporateCredentials(id: string) {
+    await this.refresh();
+    const entry = this.session?.entries.find((item) => item.id === id);
+    if (!entry || !('kind' in entry)) throw new Error('vault.changed');
     return entry.credentials;
   }
 
   save(item: VaultItem, credentials: WebCredentials) {
+    return this.saveEntry(personalEntry, { ...item, credentials });
+  }
+
+  saveCorporate(item: CorporateVaultItem, credentials: CorporateCredentials) {
+    return this.saveEntry(corporateEntry, { ...item, credentials });
+  }
+
+  private saveEntry(schema: z.ZodType<Entry>, value: Entry) {
     return this.run(async (generation) => {
       if (!this.session) throw new Error('vault.changed');
-      const entry = entrySchema.safeParse({ ...item, credentials });
+      const entry = schema.safeParse(value);
       if (!entry.success) throw new Error('vault.failed');
-      const entries = this.session.entries.filter(({ id }) => id !== item.id);
-      entries.push(entry.data as Entry);
+      const entries = this.session.entries.filter(({ id }) => id !== entry.data.id);
+      entries.push(entry.data);
       await this.commit({ ...this.session, entries }, generation);
     });
   }

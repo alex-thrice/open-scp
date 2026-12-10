@@ -1,0 +1,32 @@
+services:
+  kk:
+    command: ['start-dev', '--import-realm', '--http-enabled=false']
+    environment:
+      KC_HOSTNAME: https://localhost:${OPENSCP_TEST_KEYCLOAK_PORT:-8788}
+      KC_HTTPS_CERTIFICATE_FILE: /run/keycloak-test-tls/keycloak-cert.pem
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /run/keycloak-test-tls/keycloak-key.pem
+      OPENSCP_TEST_WEB_CLIENT_SECRET: ${OPENSCP_TEST_WEB_CLIENT_SECRET:?Set the local confidential client secret}
+      OPENSCP_TEST_ADMIN_CLIENT_SECRET: ${OPENSCP_TEST_ADMIN_CLIENT_SECRET:-${OPENSCP_TEST_WEB_CLIENT_SECRET}}
+      OPENSCP_TEST_USER_A_PASSWORD: ${OPENSCP_TEST_USER_A_PASSWORD:?Set a local password for Alice}
+      OPENSCP_TEST_USER_B_PASSWORD: ${OPENSCP_TEST_USER_B_PASSWORD:?Set a local password for Bob}
+      OPENSCP_TEST_DIRECTORY_CLIENT_SECRET: ${OPENSCP_TEST_DIRECTORY_CLIENT_SECRET:-${OPENSCP_TEST_WEB_CLIENT_SECRET}}
+      OPENSCP_TEST_DIRECTORY_USER_PASSWORD: ${OPENSCP_TEST_DIRECTORY_USER_PASSWORD:-${OPENSCP_TEST_USER_B_PASSWORD}}
+    ports: !override
+      - '127.0.0.1:${OPENSCP_TEST_KEYCLOAK_PORT:-8788}:8443'
+    volumes: !override
+      - keycloak_test_data:/opt/keycloak/data
+      - type: bind
+        source: ./tests/fixtures/keycloak/openscp-test-realm.json
+        target: /opt/keycloak/data/import/openscp-test-realm.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPENSCP_TEST_TLS_DIRECTORY:?Set the directory with the local Keycloak TLS certificate and key}
+        target: /run/keycloak-test-tls
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  keycloak_test_data:

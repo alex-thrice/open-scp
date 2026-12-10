@@ -1,0 +1,53 @@
+name: openscp-enterprise
+
+services:
+  pg:
+    extends:
+      file: compose.demo.yaml
+      service: pg
+    pull_policy: missing
+
+  kk:
+    extends:
+      file: compose.demo.yaml
+      service: kk
+    pull_policy: missing
+
+  web:
+    extends:
+      file: compose.demo.yaml
+      service: web
+    image: ${OPENSCP_WEB_IMAGE:-openscp-web}:${OPENSCP_WEB_VERSION:?Set OPENSCP_WEB_VERSION in .env}
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+
+  admin:
+    extends:
+      file: compose.demo.yaml
+      service: admin
+    image: ${OPENSCP_ADMIN_IMAGE:-openscp-admin}:${OPENSCP_ADMIN_VERSION:?Set OPENSCP_ADMIN_VERSION in .env}
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile.admin-api
+
+  admin-ui:
+    extends:
+      file: compose.demo.yaml
+      service: admin-ui
+    image: ${OPENSCP_ADMIN_UI_IMAGE:-openscp-admin-ui}:${OPENSCP_ADMIN_UI_VERSION:-latest}
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile.admin-ui
+
+networks:
+  admin-db:
+    internal: true
+  admin-services:
+
+volumes:
+  pg_data:
+  keycloak_data:

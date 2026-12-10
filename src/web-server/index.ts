@@ -1,72 +1,144 @@
-import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname } from 'node:path';
-import { handleRemote, isBrowserDownload } from './remote';
+import { createBackendLogger } from '../server-common/backend-logging';
+import { parseWebConfiguration } from './configuration';
+import { createEnterpriseAdmin, isEnterpriseServiceToken } from './enterprise-admin';
+import { createEnterpriseLifecycle } from './enterprise-lifecycle';
+import { createCorporateFileAuditor } from './file-audit';
+import { createWebHandler, type ProtectedWeb } from './web-handler';
 
-const contentTypes: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.wasm': 'application/wasm',
+const logger = createBackendLogger('web');
+
+const exitAfterLogs = async (code: number): Promise<never> => {
+  await new Promise<void>((resolve) => process.stdout.write('', () => resolve()));
+  process.exit(code);
 };
-const root = new URL('../web/', import.meta.url);
-const server = createServer(async (request, response) => {
-  const host = request.headers.host ?? '';
-  if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/iu.test(host)) {
-    response.writeHead(403).end();
-    return;
-  }
-  response.setHeader('X-Content-Type-Options', 'nosniff');
-  response.setHeader('Referrer-Policy', 'no-referrer');
-  response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  // Межсерверная передача может долго выполняться без трафика между браузером и шлюзом.
-  if (request.method === 'PUT' || request.method === 'POST') {
-    request.setTimeout(5 * 60 * 1000);
-    request.once('end', () => request.setTimeout(0));
-  }
-  const wasm = request.headers['sec-fetch-dest'] === 'worker' ? " 'wasm-unsafe-eval'" : '';
-  response.setHeader(
-    'Content-Security-Policy',
-    `default-src 'self'; script-src 'self'${wasm}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
-  );
-  try {
-    const origin = 'http://' + host;
-    const url = new URL(request.url ?? '/', origin);
-    if (url.pathname.startsWith('/api/sftp/') || url.pathname.startsWith('/api/remote/')) {
-      const nativeDownload =
-        isBrowserDownload(request, url) && request.headers['sec-fetch-site'] === 'same-origin';
-      if (
-        (!nativeDownload && request.headers['x-openscp'] !== '1') ||
-        (request.headers.origin && request.headers.origin !== origin) ||
-        (request.headers['sec-fetch-site'] && request.headers['sec-fetch-site'] !== 'same-origin')
-      ) {
-        response.writeHead(403).end();
-        return;
-      }
-      await handleRemote(request, response, url);
-      return;
-    }
-    const path = url.pathname === '/' ? '/index.html' : url.pathname;
-    const type = contentTypes[extname(path)];
-    if (
-      !['GET', 'HEAD'].includes(request.method ?? '') ||
-      !type ||
-      (path !== '/index.html' && !/^\/assets\/[\w.-]+$/u.test(path))
-    ) {
-      response.writeHead(404).end();
-      return;
-    }
-    const content = await readFile(new URL(path.slice(1), root));
-    response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
-    response.end(content);
-  } catch {
-    if (response.headersSent) response.destroy();
-    else response.writeHead(404).end();
-  }
-});
 
-// Для больших файлов учитываем только простой при чтении тела запроса.
-server.requestTimeout = 0;
-server.listen(8080, process.env.OPENSCP_WEB_HOST ?? '127.0.0.1');
+const abortStartup = (event: string, configurationFields?: readonly string[]) => {
+  logger.write('error', event, configurationFields && { configurationFields });
+  return exitAfterLogs(1);
+};
+
+const start = async () => {
+  const configuration = parseWebConfiguration(process.env);
+  if (configuration.mode === 'invalid') {
+    const fields = configuration.message.split(':', 1)[0]?.split(', ');
+    return abortStartup('startup.configuration_invalid', fields);
+  }
+  const adminServiceToken = process.env.OPENSCP_ADMIN_SERVICE_TOKEN;
+  const checkServiceToken = process.env.OPENSCP_ADMIN_CHECK_SERVICE_TOKEN;
+  if (configuration.mode === 'enterprise') {
+    if (!isEnterpriseServiceToken(adminServiceToken)) {
+      return abortStartup('startup.configuration_invalid', ['OPENSCP_ADMIN_SERVICE_TOKEN']);
+    }
+    if (
+      checkServiceToken !== undefined &&
+      (!isEnterpriseServiceToken(checkServiceToken) || checkServiceToken === adminServiceToken)
+    ) {
+      return abortStartup('startup.configuration_invalid', ['OPENSCP_ADMIN_CHECK_SERVICE_TOKEN']);
+    }
+  } else if (adminServiceToken !== undefined || checkServiceToken !== undefined) {
+    return abortStartup('startup.configuration_invalid', ['OPENSCP_ADMIN_URL']);
+  }
+
+  let protectedWeb: ProtectedWeb | undefined;
+  if (configuration.mode === 'authenticated' || configuration.mode === 'enterprise') {
+    const publicUrl = configuration.publicUrl;
+    if (!publicUrl || new URL(publicUrl).pathname !== '/') {
+      return abortStartup('startup.configuration_invalid', ['OPENSCP_PUBLIC_URL']);
+    }
+    const master = process.env.OPENSCP_WEB_STORAGE_SECRET;
+    if (
+      !master ||
+      !/^[A-Za-z0-9_-]{43}$/u.test(master) ||
+      Buffer.from(master, 'base64url').toString('base64url') !== master
+    ) {
+      return abortStartup('startup.configuration_invalid', ['OPENSCP_WEB_STORAGE_SECRET']);
+    }
+    const enterpriseAdmin =
+      configuration.mode === 'enterprise' && adminServiceToken
+        ? createEnterpriseAdmin(configuration.adminUrl, adminServiceToken)
+        : undefined;
+    const enterpriseLifecycle = enterpriseAdmin && createEnterpriseLifecycle(enterpriseAdmin);
+    const fileAuditor =
+      enterpriseAdmin &&
+      enterpriseLifecycle &&
+      createCorporateFileAuditor({
+        readPolicy: (authorization, signal) =>
+          enterpriseAdmin.fileAuditPolicy(authorization, signal),
+        readServicePolicy: (signal) => enterpriseAdmin.fileAuditServicePolicy(signal),
+        sendEvents: (events, signal) =>
+          enterpriseAdmin.deliverFileAudit(enterpriseLifecycle.gatewayId, events, signal),
+      });
+    try {
+      const { createKeycloakAuthentication } = await import('./keycloak');
+      const { WebAuthentication } = await import('./web-authentication');
+      const { createStorageProvisioning } = await import('./storage-provisioning');
+      const provider = await createKeycloakAuthentication(configuration.auth);
+      protectedWeb = {
+        publicUrl,
+        ...(enterpriseAdmin && { enterpriseAdmin }),
+        ...(enterpriseLifecycle && { enterpriseLifecycle }),
+        ...(fileAuditor && { fileAuditor }),
+        ...(checkServiceToken && { catalogCheckServiceToken: checkServiceToken }),
+        authentication: new WebAuthentication(
+          provider,
+          publicUrl,
+          Date.now,
+          createStorageProvisioning(master),
+          undefined,
+          enterpriseLifecycle?.audit,
+          enterpriseLifecycle ? configuration.auth.issuer : undefined,
+        ),
+      };
+    } catch {
+      return abortStartup('startup.keycloak_unavailable');
+    }
+  }
+
+  const handler = createWebHandler(protectedWeb);
+  const server = createServer((request, response) => {
+    logger.observe(request, response);
+    void handler(request, response).catch(() => {
+      logger.write('error', 'http.handler_failed');
+      if (response.headersSent) response.destroy();
+      else response.writeHead(503, { 'Cache-Control': 'no-store' }).end();
+    });
+  });
+  // Для больших файлов учитываем только простой при чтении тела запроса.
+  server.requestTimeout = 0;
+  server.once('listening', () => logger.write('info', 'startup.ready'));
+  server.once('error', () => void abortStartup('startup.listener_failed'));
+  try {
+    server.listen(8080, process.env.OPENSCP_WEB_HOST ?? '127.0.0.1');
+  } catch {
+    return abortStartup('startup.listener_failed');
+  }
+
+  let closing = false;
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    logger.write('info', 'shutdown.started');
+    let forced = false;
+    const deadline = setTimeout(() => {
+      forced = true;
+      logger.write('warn', 'shutdown.deadline_exceeded');
+      server.closeAllConnections();
+      void exitAfterLogs(1);
+    }, 17_000).unref();
+    server.close(() => {
+      clearTimeout(deadline);
+      if (forced) return;
+      logger.write('info', 'shutdown.completed');
+      void exitAfterLogs(0);
+    });
+  };
+  process.once('SIGINT', close);
+  process.once('SIGTERM', close);
+  server.once('close', () => {
+    process.removeListener('SIGINT', close);
+    process.removeListener('SIGTERM', close);
+  });
+};
+
+await start();

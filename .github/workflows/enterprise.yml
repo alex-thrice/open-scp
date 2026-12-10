@@ -1,0 +1,64 @@
+name: Enterprise checks
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enterprise-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  helm-chart:
+    name: Verify the Helm chart
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      HELM_VERSION: v3.19.4
+      HELM_SHA256: 759c656fbd9c11e6a47784ecbeac6ad1eb16a9e76d202e51163ab78504848862
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Helm
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/helm-$HELM_VERSION-linux-amd64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz" --output "$archive"
+          printf '%s  %s\n' "$HELM_SHA256" "$archive" | sha256sum --check
+          tar --extract --gzip --directory "$RUNNER_TEMP" --file "$archive" linux-amd64/helm
+          echo "$RUNNER_TEMP/linux-amd64" >> "$GITHUB_PATH"
+      - name: Lint, render and package OpenSCP
+        shell: bash
+        run: |
+          chart=deploy/helm/openscp
+          helm lint --strict "$chart"
+          helm lint --strict "$chart" -f "$chart/values.example.yaml"
+          helm template openscp "$chart" --namespace openscp --kube-version 1.30.0 --dry-run=client -f "$chart/values.example.yaml" --set monitoring.podMonitor.enabled=true > "$RUNNER_TEMP/openscp.yaml"
+          helm template openscp "$chart" --namespace openscp --dry-run=client --show-only templates/migration-job.yaml > "$RUNNER_TEMP/openscp-migration.yaml"
+          helm package "$chart" --destination "$RUNNER_TEMP"
+
+  enterprise:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@24.20.0
+          cache: true
+      - name: Lint Enterprise source and checks
+        run: |
+          pnpm exec eslint src/admin-api src/admin-server src/admin-ui src/server-common src/shared src/web src/web-server scripts/test-enterprise.mjs tests/browser/admin-keycloak.mjs tests/browser/enterprise-web.mjs tests/browser/enterprise-load.mjs tests/integration/admin-database.test.ts tests/integration/enterprise-backup.test.ts
+          pnpm exec prettier --check .github/workflows/enterprise.yml src/admin-api src/admin-server src/admin-ui src/server-common src/shared src/web src/web-server deploy/helm deploy/monitoring docs/user/helm.ru.md docs/user/admin.ru.md docs/user/admin-monitoring.ru.md docs/user/enterprise-ops.ru.md tests/main/admin-monitoring.test.ts scripts/test-enterprise.mjs tests/browser/admin-keycloak.mjs tests/browser/enterprise-web.mjs tests/browser/enterprise-load.mjs tests/integration/admin-database.test.ts tests/integration/enterprise-backup.test.ts
+      - run: pnpm typecheck
+      - name: Enterprise unit and contract tests
+        run: pnpm test --maxWorkers=2 tests/main/admin- tests/main/backend- tests/main/web- src/web src/admin-ui
+      - name: Install Chrome for the existing Playwright scenario
+        run: pnpm exec playwright install --with-deps chrome
+      - name: Build Web and Admin, verify PostgreSQL and Enterprise in the browser
+        run: node scripts/test-enterprise.mjs

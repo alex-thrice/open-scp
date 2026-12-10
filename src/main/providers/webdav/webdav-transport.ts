@@ -9,6 +9,7 @@ import { applicationErrorCodes } from '@shared/errors/application-error';
 import { absoluteRemotePathSchema } from '@shared/models/absolute-remote-path';
 import { webDavUrlSchema } from '@shared/models/webdav-profile';
 import { ApplicationError } from '../../ipc/application-error';
+import type { HttpAgentFactory } from '../../oauth/http-client';
 import {
   ProviderError,
   providerErrorCodes,
@@ -78,6 +79,7 @@ export class WebDavTransport {
     endpoint: string,
     private readonly provider: DavKind,
     fixtureEndpoint?: string,
+    agents?: HttpAgentFactory,
   ) {
     if (
       !webDavUrlSchema.safeParse(endpoint).success ||
@@ -101,15 +103,16 @@ export class WebDavTransport {
       this.endpoint = fixture;
     }
     this.authorization = `Basic ${Buffer.from(`${username}:${password}`, 'utf8').toString('base64')}`;
-    this.agent =
-      this.endpoint.protocol === 'https:'
-        ? new HttpsAgent({
-            keepAlive: true,
-            maxSockets: 4,
-            maxFreeSockets: 2,
-            ...(provider === 'webdav' ? { ca: webDavCertificateAuthorities() } : {}),
-          })
-        : new HttpAgent({ keepAlive: true, maxSockets: 4, maxFreeSockets: 2 });
+    const httpOptions = { keepAlive: true, maxSockets: 4, maxFreeSockets: 2 };
+    if (this.endpoint.protocol === 'https:') {
+      const httpsOptions = {
+        ...httpOptions,
+        ...(provider === 'webdav' ? { ca: webDavCertificateAuthorities() } : {}),
+      };
+      this.agent = agents?.https(httpsOptions) ?? new HttpsAgent(httpsOptions);
+    } else {
+      this.agent = agents?.http(httpOptions) ?? new HttpAgent(httpOptions);
+    }
   }
 
   public url(path: string): URL {

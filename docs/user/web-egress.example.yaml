@@ -1,0 +1,37 @@
+# Example for clusters whose CNI enforces NetworkPolicy. Replace the documentation CIDRs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: openscp-web-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: openscp-web
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.10/32
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 198.51.100.0/24
+        - ipBlock:
+            cidr: 2001:db8:20::/48
+      ports:
+        - protocol: TCP

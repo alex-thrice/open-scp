@@ -1,3 +1,6 @@
+import { browserSession } from './browserSession';
+import { readPersonal, replacePersonal } from './protectedStorage';
+
 // Store one opaque envelope. Never put a password, a CryptoKey or an unencrypted
 // index of the accounts into IndexedDB.
 export interface VaultStore {
@@ -23,6 +26,12 @@ const open = () =>
 
 export const browserVaultStore: VaultStore = {
   async read() {
+    const session = browserSession();
+    if (session) {
+      const value = await readPersonal(session, 'vault');
+      if (value === undefined || typeof value === 'string') return value;
+      throw new Error('Invalid vault record');
+    }
     const db = await open();
     return new Promise((resolve, reject) => {
       const request = db.transaction('vault').objectStore('vault').get('credentials');
@@ -31,6 +40,8 @@ export const browserVaultStore: VaultStore = {
     });
   },
   async replace(previous, next) {
+    const session = browserSession();
+    if (session) return replacePersonal(session, 'vault', previous, next);
     const db = await open();
     return new Promise<boolean>((resolve, reject) => {
       const transaction = db.transaction('vault', 'readwrite');

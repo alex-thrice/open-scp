@@ -3,6 +3,12 @@ import { i18n } from '@renderer/i18n';
 import type { ProviderCapabilities } from '@shared/providers/provider-capabilities';
 import type { TransferSettings } from '@shared/models/transfer-settings';
 import type { WebCredentials, WebProfile } from './profiles';
+import {
+  browserSessionHeaders,
+  checkAuthenticationResponse,
+  sessionFetch,
+  sessionSignal,
+} from './browserSession';
 
 export interface RemoteSession {
   sessionId: string;
@@ -44,6 +50,7 @@ export const serverError = (failure: Failure | null) => {
 
 export const sessionHeaders = (sessionId?: string): Record<string, string> => ({
   'X-OpenSCP': '1',
+  ...browserSessionHeaders(),
   ...(sessionId && { 'X-OpenSCP-Session': sessionId }),
 });
 
@@ -53,7 +60,7 @@ const request = async (
   body?: unknown,
   signal?: AbortSignal,
 ) => {
-  const response = await fetch('/api/remote/' + action, {
+  const response = await sessionFetch('/api/remote/' + action, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       ...sessionHeaders(sessionId),
@@ -208,7 +215,8 @@ export const upload = (
   progress: (bytes: number) => void,
 ) =>
   new Promise<void>((resolve, reject) => {
-    signal.throwIfAborted();
+    const transferSignal = sessionSignal(signal) ?? signal;
+    transferSignal.throwIfAborted();
     const transfer = new XMLHttpRequest();
     transfer.open(
       'PUT',
@@ -224,13 +232,17 @@ export const upload = (
     transfer.responseType = 'json';
     transfer.upload.onprogress = (event) => progress(event.loaded);
     transfer.onload = () => {
+      checkAuthenticationResponse(
+        transfer.status,
+        transfer.getResponseHeader('X-OpenSCP-Auth-Required'),
+      );
       if (transfer.status === 200) resolve();
       else reject(serverError(transfer.response));
     };
     transfer.onerror = () => reject(serverError(null));
-    transfer.onabort = () => reject(signal.reason);
+    transfer.onabort = () => reject(transferSignal.reason);
     const abort = () => transfer.abort();
-    signal.addEventListener('abort', abort, { once: true });
-    transfer.onloadend = () => signal.removeEventListener('abort', abort);
+    transferSignal.addEventListener('abort', abort, { once: true });
+    transfer.onloadend = () => transferSignal.removeEventListener('abort', abort);
     transfer.send(file);
   });

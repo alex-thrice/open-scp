@@ -1,4 +1,5 @@
 import type { LocalDirectoryEntry } from '@shared/ipc/contracts';
+import { browserSession } from './browserSession';
 
 type AccessMode = 'read' | 'readwrite';
 
@@ -28,7 +29,16 @@ export const chooseLocalRoot = async (
       'NotSupportedError',
     );
   }
-  return browser.showDirectoryPicker({ mode, ...(mode === 'read' && { id: 'openscp-settings' }) });
+  const session = browserSession();
+  session?.signal.throwIfAborted();
+  const id = session
+    ? 'osc-dir-' + session.scope.slice(0, 20)
+    : mode === 'read'
+      ? 'openscp-settings'
+      : undefined;
+  const root = await browser.showDirectoryPicker({ mode, ...(id === undefined ? {} : { id }) });
+  session?.signal.throwIfAborted();
+  return root;
 };
 
 export const checkLocalAccess = async (

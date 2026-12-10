@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { applicationErrorCodes as codes } from '@shared/errors/application-error';
 import { profileDraftSchema } from '@shared/ipc/workspace';
+import type { CatalogCredentialSecret, CatalogTarget } from '@shared/admin-catalog';
 import { absoluteRemotePathSchema } from '@shared/models/absolute-remote-path';
 import { ftpProfileDraftSchema } from '@shared/models/ftp-profile';
 import { createS3ProviderPath, type ProviderPath } from '@shared/models/provider-path';
@@ -20,6 +21,12 @@ import { SftpConnection } from '../main/providers/sftp/sftp-connection';
 import { SftpProvider } from '../main/providers/sftp/sftp-provider';
 import { WebDavConnection } from '../main/providers/webdav/webdav-connection';
 import { WebDavProvider } from '../main/providers/webdav/webdav-provider';
+import {
+  corporateAgents,
+  publicAgents,
+  resolveCorporateAddress,
+  resolvePublicAddress,
+} from './outbound';
 
 export type RemoteProvider = SftpProvider | ScpProvider | FtpProvider | WebDavProvider | S3Provider;
 
@@ -39,6 +46,7 @@ const sshLogin = sshEndpoint.extend({
   fingerprint: z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}$/u),
   keepalive: profileDraftSchema.shape.keepalive.default(10000),
 });
+const corporateSshLogin = sshLogin.extend({ username: webDavUsernameSchema });
 const sftpOptions = z.object({
   transferSettings: transferSettingsSchema.default(defaultTransferSettings),
 });
@@ -101,7 +109,11 @@ const passwordAuth = () => ({
   secret: { id: randomUUID(), storage: 'safe-storage' as const },
 });
 
-export const readFingerprint = async (body: unknown, signal: AbortSignal) => {
+export const readFingerprint = async (
+  body: unknown,
+  signal: AbortSignal,
+  restrictOutbound = false,
+) => {
   const { host, port } = sshEndpoint.parse(body);
   const connection = new SftpConnection(
     {
@@ -115,6 +127,7 @@ export const readFingerprint = async (body: unknown, signal: AbortSignal) => {
     },
     async () => ({}),
     { getHostKey: () => undefined },
+    restrictOutbound ? resolvePublicAddress : undefined,
   );
   signal.throwIfAborted();
   const cancel = () => connection.disconnect();
@@ -131,7 +144,17 @@ export const readFingerprint = async (body: unknown, signal: AbortSignal) => {
   }
 };
 
-export const createProvider = (body: unknown): { provider: RemoteProvider; path: string } => {
+export const createProvider = (
+  body: unknown,
+  outbound: boolean | 'corporate' = false,
+): { provider: RemoteProvider; path: string } => {
+  const resolveHost =
+    outbound === 'corporate'
+      ? resolveCorporateAddress
+      : outbound
+        ? resolvePublicAddress
+        : undefined;
+  const agents = outbound === 'corporate' ? corporateAgents : outbound ? publicAgents : undefined;
   const { kind } = z.object({ kind: z.string().default('sftp') }).parse(body);
   const id = randomUUID();
   if (kind === 's3') {
@@ -164,6 +187,16 @@ export const createProvider = (body: unknown): { provider: RemoteProvider; path:
         add: (record) => records.set(record.uploadId, record),
         remove: (uploadId) => records.delete(uploadId),
       },
+      agents
+        ? {
+            createRequestHandler: () => ({
+              connectionTimeout: 10000,
+              socketTimeout: 30000,
+              httpAgent: agents.http({ keepAlive: true, maxSockets: 50 }),
+              httpsAgent: agents.https({ keepAlive: true, maxSockets: 50 }),
+            }),
+          }
+        : undefined,
     );
     const path = displayPath(createS3ProviderPath(bucket, s3Prefix(initialPrefix)));
     return { provider, path: absoluteRemotePathSchema.parse(path) };
@@ -173,7 +206,9 @@ export const createProvider = (body: unknown): { provider: RemoteProvider; path:
     const { password, ...fields } = davLogin.parse(body);
     const profile = { ...fields, id, name: fields.url, authentication };
     return {
-      provider: new WebDavProvider(new WebDavConnection(profile, async () => ({ password }))),
+      provider: new WebDavProvider(
+        new WebDavConnection(profile, async () => ({ password }), undefined, agents),
+      ),
       path: fields.initialDirectory,
     };
   }
@@ -181,26 +216,71 @@ export const createProvider = (body: unknown): { provider: RemoteProvider; path:
     const { password, ...fields } = ftpLogin.parse(body);
     const profile = { ...fields, id, name: fields.host, authentication };
     return {
-      provider: new FtpProvider(new FtpConnection(profile, async () => ({ password }))),
+      provider: new FtpProvider(
+        new FtpConnection(profile, async () => ({ password }), undefined, resolveHost),
+      ),
       path: fields.initialDirectory,
     };
   }
-  const { password, fingerprint, ...fields } = sshLogin.parse(body);
+  const login = outbound === 'corporate' ? corporateSshLogin : sshLogin;
+  const { password, fingerprint, ...fields } = login.parse(body);
   const profile = { ...fields, id, name: fields.host, authentication };
   const credentials = async () => ({ password });
   const trust = { getHostKey: () => fingerprint };
   if (fields.kind === 'scp') {
     return {
-      provider: new ScpProvider(new ScpConnection({ ...profile, kind: 'scp' }, credentials, trust)),
+      provider: new ScpProvider(
+        new ScpConnection({ ...profile, kind: 'scp' }, credentials, trust, resolveHost),
+      ),
       path: fields.initialDirectory,
     };
   }
   const { transferSettings } = sftpOptions.parse(body);
-  const connection = new SftpConnection({ ...profile, kind: 'sftp' }, credentials, trust);
+  const connection = new SftpConnection(
+    { ...profile, kind: 'sftp' },
+    credentials,
+    trust,
+    resolveHost,
+  );
   return {
     provider: new SftpProvider(connection, () => transferSettings),
     path: fields.initialDirectory,
   };
+};
+
+export const createCorporateProvider = (
+  target: CatalogTarget,
+  credential: CatalogCredentialSecret,
+) => {
+  const { protocol, ...endpoint } = target;
+  if (protocol === 's3' && credential.kind === 's3') {
+    return createProvider(
+      {
+        kind: protocol,
+        region: target.region,
+        bucket: target.bucket,
+        endpoint: target.endpoint ?? '',
+        forcePathStyle: target.forcePathStyle ?? false,
+        initialPrefix: target.initialPrefix ?? '',
+        accessKeyId: credential.accessKeyId,
+        secretAccessKey: credential.secretAccessKey,
+        sessionToken: credential.sessionToken,
+      },
+      'corporate',
+    );
+  }
+  if (protocol !== 's3' && credential.kind === 'password') {
+    return createProvider(
+      {
+        ...endpoint,
+        kind: protocol,
+        username: credential.username,
+        password: credential.password,
+      },
+      'corporate',
+    );
+  }
+  throw new ApplicationError(codes.invalidIpcPayload);
 };
 
 export const closeProvider = async (provider: RemoteProvider) => {

@@ -128,6 +128,31 @@ Double-click a remote file to download it through your browser.
 OpenSCP Web supports SFTP, SCP, FTP, WebDAV and S3. You can load settings and profiles
 from the OpenSCP Desktop SQLite database or import profiles from JSON.
 
+## OpenSCP Enterprise
+
+Enterprise adds Keycloak sign-in and a managed connection catalog to OpenSCP Web.
+Users have separate personal libraries and can import profiles from OpenSCP Desktop.
+
+- In OpenSCP Admin, organize SFTP, SCP, HTTPS WebDAV and S3 profiles into folders,
+  reuse stored credentials and grant access to Keycloak users or groups.
+- In Web, open assigned profiles with managed credentials or enter the missing
+  password or username and password. Users can save their credentials in the
+  browser vault protected by a master password.
+- In Admin, view and terminate active corporate sessions, review sign-ins and
+  administrative changes, and optionally audit file operations on corporate connections.
+
+The Helm chart deploys Web, Admin API and Admin UI with external PostgreSQL and
+Keycloak. [Kubernetes deployment guide (Russian)](docs/user/helm.ru.md)
+
+Docker Compose has a development setup that builds the applications from source
+and a demo setup that uses published images. [Docker Compose guide (Russian)](docs/user/admin.ru.md#сценарии-docker-compose)
+
+Admin exposes Prometheus metrics and health checks and includes an importable
+Grafana dashboard. [Monitoring guide (Russian)](docs/user/admin-monitoring.ru.md)
+
+CI builds the three application images for `linux/amd64` and validates the Helm chart.
+[Docker image builds](.github/workflows/ci.yml) · [Helm checks](.github/workflows/enterprise.yml)
+
 ## For contributors
 
 Build instructions, development commands and implementation details are in the

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { browserSession, type BrowserSession } from './browserSession';
+import { readPersonal, replacePersonal } from './protectedStorage';
 
 const hostName = z
   .string()
@@ -69,9 +71,29 @@ const query = async <T>(
   });
 };
 
+const hostList = z.array(entry).optional();
+const findHost = (hosts: KnownHost[], key: [string, number]) =>
+  hosts.find((record) => record.host === key[0] && record.port === key[1]);
+
+const updatePersonalHosts = async <Result>(
+  session: BrowserSession,
+  change: (hosts: KnownHost[]) => { result: Result; next?: KnownHost[] },
+) => {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const previous = await readPersonal(session, 'knownHosts');
+    const { result, next } = change(hostList.parse(previous) ?? []);
+    if (!next || (await replacePersonal(session, 'knownHosts', previous, next))) return result;
+  }
+  throw new Error('SSH keys changed in another tab');
+};
+
 export const knownHosts = {
   async get(host: string, port: number): Promise<string | undefined> {
     const key = endpoint(host, port);
+    const session = browserSession();
+    if (session)
+      return findHost(hostList.parse(await readPersonal(session, 'knownHosts')) ?? [], key)
+        ?.fingerprint;
     return query(
       'readonly',
       (store) => store.get(key),
@@ -81,6 +103,17 @@ export const knownHosts = {
   async trust(host: string, port: number, fingerprint: string): Promise<'trusted' | 'mismatch'> {
     const key = endpoint(host, port);
     sshFingerprint.parse(fingerprint);
+    const session = browserSession();
+    if (session)
+      return updatePersonalHosts<'trusted' | 'mismatch'>(session, (hosts) => {
+        const previous = findHost(hosts, key);
+        if (previous)
+          return { result: previous.fingerprint === fingerprint ? 'trusted' : 'mismatch' };
+        return {
+          result: 'trusted',
+          next: [...hosts, { host: key[0], port: key[1], fingerprint }],
+        };
+      });
     return query(
       'readwrite',
       (store) => store.get(key),
@@ -95,6 +128,14 @@ export const knownHosts = {
   async forget(host: string, port: number, expectedFingerprint: string): Promise<boolean> {
     const key = endpoint(host, port);
     sshFingerprint.parse(expectedFingerprint);
+    const session = browserSession();
+    if (session)
+      return updatePersonalHosts(session, (hosts) => {
+        const previous = findHost(hosts, key);
+        return previous?.fingerprint === expectedFingerprint
+          ? { result: true, next: hosts.filter((record) => record !== previous) }
+          : { result: false };
+      });
     return query(
       'readwrite',
       (store) => store.get(key),
@@ -105,7 +146,9 @@ export const knownHosts = {
       },
     );
   },
-  list(): Promise<KnownHost[]> {
+  async list(): Promise<KnownHost[]> {
+    const session = browserSession();
+    if (session) return hostList.parse(await readPersonal(session, 'knownHosts')) ?? [];
     return query(
       'readonly',
       (store) => store.getAll(),

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { exportWebProfiles, type WebProfile } from './profiles';
-import { PasswordVault, vaultItem, vaultScopeFor } from './vault';
+import { corporateVaultItem, PasswordVault, vaultItem, vaultScopeFor } from './vault';
 import type { VaultStore } from './vaultStore';
 
 const profile = {
@@ -107,6 +107,40 @@ describe('browser credentials vault', () => {
     await reopened.reset();
     expect(await store.read()).toBeUndefined();
     expect(reopened.snapshot().phase).toBe('empty');
+  });
+
+  it('preserves the envelope and isolates corporate credentials by scope and entry type', async () => {
+    const { store, vault } = await setup();
+    await vault.save(item, { password });
+    const corporate = corporateVaultItem(
+      profile.id,
+      { mode: 'username-password', scope: 'original' },
+      profile.name,
+    );
+    const changed = corporateVaultItem(
+      profile.id,
+      { mode: 'username-password', scope: 'changed' },
+      profile.name,
+    );
+    const credentials = { username: 'corporate-reader', password: 'corporate-only-secret' };
+    await vault.saveCorporate(corporate, credentials);
+    const encrypted = await readRecord(store);
+    expect(JSON.parse(encrypted).version).toBe(1);
+    expect(encrypted).not.toContain(credentials.username);
+    expect(encrypted).not.toContain(credentials.password);
+    expect(JSON.stringify(vault.snapshot())).not.toContain(credentials.username);
+
+    const reopened = new PasswordVault(store);
+    await reopened.refresh();
+    await reopened.unlock(master);
+    expect(await reopened.credentials(item.id)).toEqual({ password });
+    expect(await reopened.corporateCredentials(corporate.id)).toEqual(credentials);
+    await expect(reopened.credentials(corporate.id)).rejects.toThrow('vault.changed');
+    await expect(reopened.corporateCredentials(item.id)).rejects.toThrow('vault.changed');
+    await expect(reopened.corporateCredentials(changed.id)).rejects.toThrow('vault.changed');
+    await reopened.forget(corporate.id);
+    await expect(reopened.corporateCredentials(corporate.id)).rejects.toThrow('vault.changed');
+    expect(await reopened.credentials(item.id)).toEqual({ password });
   });
 
   it('serializes parallel changes and never overwrites concurrent changes from another tab', async () => {

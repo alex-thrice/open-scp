@@ -181,7 +181,13 @@ export async function disconnectSession(panel, sessionId) {
   await expect(panel.getByRole('grid')).toBeHidden();
 }
 
-export async function importProfile(page, source, profile, kind = 'sftp') {
+export async function importProfile(
+  page,
+  source,
+  profile,
+  kind = 'sftp',
+  { expectShortcut = true } = {},
+) {
   const library = await openConnections(page);
   const isJson = source === 'JSON';
   const desktop = page.getByRole('dialog', { name: desktopName });
@@ -194,9 +200,11 @@ export async function importProfile(page, source, profile, kind = 'sftp') {
   await expect(desktop).toBeHidden();
   await expect(library.getByRole('button', { name: profile.name, exact: true })).toBeVisible();
   await closeConnections(page);
-  await expect(
-    page.getByTestId('right-panel').getByRole('button', { name: profile.name, exact: true }),
-  ).toBeVisible();
+  if (expectShortcut) {
+    await expect(
+      page.getByTestId('right-panel').getByRole('button', { name: profile.name, exact: true }),
+    ).toBeVisible();
+  }
 }
 
 export const fileRow = (panel, name) =>

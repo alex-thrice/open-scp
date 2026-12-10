@@ -1,0 +1,52 @@
+{{- if .Values.migrations.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "openscp.componentName" (dict "root" . "component" "admin-migrate") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "openscp.labels" . | nindent 4 }}
+    app.kubernetes.io/component: admin-migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        {{- include "openscp.labels" . | nindent 8 }}
+        app.kubernetes.io/component: admin-migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "openscp.podSecurityContext" . | nindent 8 }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "openscp.image" .Values.adminApi.image | quote }}
+          imagePullPolicy: {{ .Values.adminApi.image.pullPolicy | quote }}
+          args: ["migrate"]
+          securityContext:
+            {{- include "openscp.containerSecurityContext" . | nindent 12 }}
+          env:
+            {{- include "openscp.secretEnv" (dict "env" "OPENSCP_ADMIN_MIGRATION_DATABASE_URL" "secret" .Values.migrations.existingSecret "key" .Values.migrations.databaseUrlKey) | nindent 12 }}
+          {{- if .Values.global.caBundle.configMapName }}
+            {{- include "openscp.caEnvironment" . | nindent 12 }}
+          volumeMounts:
+            {{- include "openscp.caMounts" . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.migrations.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- if .Values.global.caBundle.configMapName }}
+      volumes:
+        {{- include "openscp.caVolumes" . | nindent 8 }}
+      {{- end }}
+{{- end }}

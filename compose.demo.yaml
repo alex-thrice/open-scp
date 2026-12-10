@@ -1,0 +1,119 @@
+name: openscp-enterprise-demo
+
+services:
+  pg:
+    pull_policy: always
+    image: docker.io/library/postgres:${POSTGRES_VERSION:?Set POSTGRES_VERSION in .env}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-openscp_admin}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local POSTGRES_PASSWORD in .env}
+    networks: [admin-db]
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kk:
+    pull_policy: always
+    image: docker.io/keycloak/keycloak:${KEYCLOAK_VERSION:?Set KEYCLOAK_VERSION in .env}
+    command: ['start-dev']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set a local Keycloak admin password in .env}
+    ports:
+      - '127.0.0.1:${KEYCLOAK_PORT:-8788}:8080'
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+
+  web:
+    image: docker.io/${OPENSCP_DOCKERHUB_NAMESPACE:-alexthrice}/openscp-web:${OPENSCP_WEB_VERSION:?Set OPENSCP_WEB_VERSION in .env}
+    pull_policy: always
+    environment:
+      - OPENSCP_LOG_LEVEL
+      - OPENSCP_AUTH_PROVIDER
+      - OPENSCP_AUTH_ISSUER
+      - OPENSCP_AUTH_CLIENT_ID
+      - OPENSCP_AUTH_CLIENT_SECRET
+      - OPENSCP_PUBLIC_URL
+      - OPENSCP_WEB_STORAGE_SECRET
+      - OPENSCP_ADMIN_URL
+      - OPENSCP_ADMIN_SERVICE_TOKEN
+      - OPENSCP_ADMIN_CHECK_SERVICE_TOKEN
+    ports:
+      - '127.0.0.1:${OPENSCP_WEB_PORT:-8787}:8080'
+
+  admin:
+    image: docker.io/${OPENSCP_DOCKERHUB_NAMESPACE:-alexthrice}/openscp-admin:${OPENSCP_ADMIN_VERSION:?Set OPENSCP_ADMIN_VERSION in .env}
+    pull_policy: always
+    environment:
+      - OPENSCP_LOG_LEVEL
+      - OPENSCP_ADMIN_DATABASE_URL
+      - OPENSCP_ADMIN_ISSUER
+      - OPENSCP_ADMIN_UI_CLIENT_ID
+      - OPENSCP_ADMIN_AUTHORIZED_CLIENT_IDS
+      - OPENSCP_ADMIN_DIRECTORY_CLIENT_ID
+      - OPENSCP_ADMIN_DIRECTORY_CLIENT_SECRET
+      - OPENSCP_ADMIN_SECRET_KEY_ID
+      - OPENSCP_ADMIN_SECRET_KEYS
+      - OPENSCP_ADMIN_CHECK_URL
+      - OPENSCP_ADMIN_CHECK_SERVICE_TOKEN
+      - OPENSCP_ADMIN_SERVICE_TOKEN
+      - OPENSCP_ADMIN_WEB_CLIENT_IDS
+      - OPENSCP_ADMIN_METRICS_PORT=9464
+    expose: ['9464']
+    ports:
+      - '127.0.0.1:${OPENSCP_ADMIN_API_PORT:-8791}:8080'
+    networks: [admin-db, admin-services]
+    depends_on:
+      pg:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  admin-ui:
+    image: docker.io/${OPENSCP_DOCKERHUB_NAMESPACE:-alexthrice}/openscp-admin-ui:${OPENSCP_ADMIN_UI_VERSION:-latest}
+    pull_policy: always
+    environment:
+      - OPENSCP_LOG_LEVEL
+      - OPENSCP_ADMIN_ISSUER
+      - OPENSCP_ADMIN_UI_PUBLIC_URL
+      - OPENSCP_ADMIN_UI_CLIENT_ID
+      - OPENSCP_ADMIN_UI_CLIENT_SECRET
+      - OPENSCP_ADMIN_API_URL=${OPENSCP_ADMIN_API_URL:-http://admin:8080}
+      - OPENSCP_ADMIN_METRICS_PORT=9464
+    expose: ['9464']
+    ports:
+      - '127.0.0.1:${OPENSCP_ADMIN_UI_PORT:-8792}:8080'
+    networks: [admin-services]
+    depends_on:
+      admin:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+networks:
+  admin-db:
+    internal: true
+  admin-services:
+
+volumes:
+  pg_data:
+  keycloak_data:

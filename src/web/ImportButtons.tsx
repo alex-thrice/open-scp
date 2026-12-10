@@ -4,6 +4,7 @@ import { Dialog } from '@renderer/components/Dialog';
 import { Icon } from '@renderer/components/Icon';
 import { chooseLocalRoot, supportsLocalFolders } from './local';
 import { pickDesktopFile } from './desktopSource';
+import { browserSession } from './browserSession';
 import { desktopLocations, desktopPlatform } from './desktopPlatform';
 import { parseDesktopProfiles, parseDesktopSettings } from './profiles';
 import type { Preferences } from './storage';
@@ -187,6 +188,7 @@ export const DesktopButtons = ({ desktop }: { desktop: Desktop }) => {
               <details className="web-auto-link">
                 <summary>{t('web.autoLink')}</summary>
                 <p>{t('web.desktopHint')}</p>
+                {browserSession() && <p>{t('web.localSourceSession')}</p>}
                 <div className="web-line">
                   {canPickFile && (
                     <button

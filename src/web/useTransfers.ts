@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { WorkspaceRunner } from '@renderer/components/useWorkspaceService';
 import type { TransferSnapshot } from '@shared/models/transfer-snapshot';
 import { errorMessage } from './api';
@@ -29,7 +29,19 @@ export const useTransfers = (
   const running = useRef(false);
   const onFinishedRef = useRef(onFinished);
   onFinishedRef.current = onFinished;
-  const refresh = () => render((version) => version + 1);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const previous = tasks.current;
+      tasks.current = [];
+      for (const task of previous) task.controller?.abort();
+    };
+  }, []);
+  const refresh = () => {
+    if (mounted.current) render((version) => version + 1);
+  };
 
   const update = (task: Task, changes: Partial<TransferSnapshot>) => {
     task.snapshot = { ...task.snapshot, ...changes };
@@ -55,6 +67,7 @@ export const useTransfers = (
         let count: number | undefined;
         try {
           await task.permission;
+          controller.signal.throwIfAborted();
           count = await task.batch.run({
             signal: controller.signal,
             progress: (progress) => {
@@ -103,7 +116,7 @@ export const useTransfers = (
           task.decide = undefined;
           finish?.();
           task.settled = undefined;
-          onFinishedRef.current(task.batch, count);
+          if (mounted.current) onFinishedRef.current(task.batch, count);
         }
       }
     } finally {

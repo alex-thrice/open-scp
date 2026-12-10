@@ -22,7 +22,12 @@ const awsLicenseFallbacks = new Set([
   '@aws-sdk/credential-provider-login@3.972.77',
   '@aws-sdk/nested-clients@3.997.44',
 ]);
-const mitLicenseFallbacks = new Set(['lazy-val@1.0.5']);
+// Exact npm versions that publish MIT metadata without a standalone license file.
+const mitLicenseFallbacks = new Map([
+  ['lazy-val@1.0.5', undefined],
+  ['pg-types@2.2.0', '2014 Brian M. Carlson'],
+  ['pgpass@1.0.5', '2013-2016 Hannes Hörl'],
+]);
 
 const findPackage = (name, directory) => {
   const require = createRequire(join(directory, 'package.json'));
@@ -32,7 +37,7 @@ const findPackage = (name, directory) => {
     .find((path) => existsSync(path));
 };
 
-export async function generateLicenseNotices() {
+export async function generateLicenseNotices({ includeElectron = true } = {}) {
   const root = JSON.parse(await readFile(join(projectRoot, 'package.json'), 'utf8'));
   const packages = new Map();
   const visit = async (name, directory, optional = false) => {
@@ -84,7 +89,7 @@ export async function generateLicenseNotices() {
         notices.push(
           license.replace(
             /^Copyright \(c\).*$/mu,
-            `Copyright (c) ${metadata.author ?? metadata.name}`,
+            `Copyright (c) ${mitLicenseFallbacks.get(identifier) ?? metadata.author ?? metadata.name}`,
           ),
         );
       } else if (awsLicenseFallbacks.has(identifier)) {
@@ -98,25 +103,36 @@ export async function generateLicenseNotices() {
       notices.push(`--- ${file} ---\n${await readFile(join(directory, file), 'utf8')}`);
   }
 
-  const outputDirectory = join(projectRoot, 'build-resources/generated/licenses');
+  const outputDirectory = join(
+    projectRoot,
+    'build-resources/generated',
+    includeElectron ? 'licenses' : 'server-licenses',
+  );
   await mkdir(outputDirectory, { recursive: true });
   await writeFile(join(outputDirectory, 'DEPENDENCIES.txt'), `${notices.join('\n')}\n`);
   await writeFile(
     join(outputDirectory, 'dependencies.json'),
     `${JSON.stringify(inventory, null, 2)}\n`,
   );
-  const electronDirectory = dirname(findPackage('electron', projectRoot));
-  // Electron 44 downloads its runtime on first require, not during pnpm install.
-  createRequire(import.meta.url)('electron');
-  await copyFile(join(electronDirectory, 'LICENSE'), join(outputDirectory, 'LICENSE.electron'));
-  await copyFile(
-    join(electronDirectory, 'dist/LICENSES.chromium.html'),
-    join(outputDirectory, 'LICENSES.chromium.html'),
-  );
+  if (includeElectron) {
+    const electronDirectory = dirname(findPackage('electron', projectRoot));
+    // Electron 44 downloads its runtime on first require, not during pnpm install.
+    createRequire(import.meta.url)('electron');
+    await copyFile(join(electronDirectory, 'LICENSE'), join(outputDirectory, 'LICENSE.electron'));
+    await copyFile(
+      join(electronDirectory, 'dist/LICENSES.chromium.html'),
+      join(outputDirectory, 'LICENSES.chromium.html'),
+    );
+  }
   process.stdout.write(
     `Checked ${inventory.length} runtime dependencies; license notices generated.\n`,
   );
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  await generateLicenseNotices();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const options = process.argv.slice(2);
+  if (options.length > 1 || (options[0] !== undefined && options[0] !== '--server-only')) {
+    throw new Error('Unsupported license notice option');
+  }
+  await generateLicenseNotices({ includeElectron: options[0] !== '--server-only' });
+}

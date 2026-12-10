@@ -28,6 +28,12 @@ export const useDesktop = (
   const lastRead = useRef<{ modified: number; size: number } | undefined>(undefined);
 
   const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current++;
+    },
+    [],
+  );
   const refresh = async (manual: boolean, pick?: DesktopPicker | File) => {
     if (!manual && pending.current) return;
     const version = ++generation.current;
@@ -48,9 +54,11 @@ export const useDesktop = (
       if (generation.current !== version) return;
       if (pick instanceof File) {
         await save('desktopSnapshot', next).catch(onStorageError);
+        if (generation.current !== version) return;
         setSource(undefined);
       } else if (pick && handle) {
         await save('desktopDatabase', handle).catch(onStorageError);
+        if (generation.current !== version) return;
         setSource(handle);
       }
       lastRead.current = { modified: file.lastModified, size: file.size };

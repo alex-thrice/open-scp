@@ -1,6 +1,8 @@
 import { defaultAppearance, type Appearance } from '@shared/ipc/workspace';
 import type { WebProfile } from './profiles';
 import type { DesktopData } from './desktopSource';
+import { browserSession } from './browserSession';
+import { readPersonal, writePersonal } from './protectedStorage';
 import {
   defaultKeyboardShortcuts,
   type KeyboardShortcuts,
@@ -40,13 +42,11 @@ export interface SavedFolder {
   path: string;
 }
 
-export interface SavedRemoteTab {
-  readonly profile: WebProfile;
-  readonly path: string;
-}
+export type SavedRemoteTab =
+  | { kind: 'remote'; profile: WebProfile; path: string }
+  | { kind: 'enterprise'; connectionId: string };
 
-export type SavedTabLocation =
-  { kind: 'local'; folder: SavedFolder } | ({ kind: 'remote' } & SavedRemoteTab);
+export type SavedTabLocation = { kind: 'local'; folder: SavedFolder } | SavedRemoteTab;
 
 export interface SavedPane {
   readonly active: string;
@@ -93,7 +93,16 @@ const open = () =>
     request.onsuccess = () => resolve(request.result);
   }));
 
+const usesLocalHandle = (key: keyof BrowserData) =>
+  key === 'desktopDatabase' || key === 'left' || key === 'right';
+
 export const restore = async <Key extends keyof BrowserData>(key: Key) => {
+  const session = browserSession();
+  if (session) {
+    session.signal.throwIfAborted();
+    if (usesLocalHandle(key)) return undefined;
+    return (await readPersonal(session, key)) as BrowserData[Key] | undefined;
+  }
   const database = await open();
   return new Promise<BrowserData[Key] | undefined>((resolve, reject) => {
     const request = database.transaction('workspace').objectStore('workspace').get(key);
@@ -106,6 +115,22 @@ export const save = async <Key extends keyof BrowserData>(
   key: Key,
   value: BrowserData[Key] | null,
 ) => {
+  const session = browserSession();
+  if (session) {
+    session.signal.throwIfAborted();
+    if (key === 'desktopDatabase') return writePersonal(session, 'desktopSnapshot', undefined);
+    if (usesLocalHandle(key)) return;
+    if (value !== null && (key === 'leftPane' || key === 'rightPane')) {
+      const pane = value as SavedPane;
+      return writePersonal(session, key, {
+        active: pane.active,
+        tabs: pane.tabs.map(({ id, location }) =>
+          location?.kind === 'remote' ? { id, location } : { id },
+        ),
+      });
+    }
+    return writePersonal(session, key, value ?? undefined);
+  }
   const database = await open();
   return new Promise<void>((resolve, reject) => {
     const transaction = database.transaction('workspace', 'readwrite');

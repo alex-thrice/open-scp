@@ -30,6 +30,9 @@
     "src/renderer/**/*.tsx",
     "src/shared/**/*.ts",
     "src/web/**/*.ts",
-    "src/web/**/*.tsx"
+    "src/web/**/*.tsx",
+    "src/admin-ui/*.ts",
+    "src/admin-ui/**/*.tsx",
+    "src/admin-ui/client/**/*.ts"
   ]
 }

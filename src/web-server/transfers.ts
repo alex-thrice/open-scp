@@ -65,6 +65,7 @@ export const download = async (
   response: ServerResponse,
   signal: AbortSignal,
   attachment: boolean,
+  progress?: (bytes: bigint) => void,
 ) => {
   const stream = await readFile(provider, path, signal);
   if (attachment) {
@@ -75,7 +76,29 @@ export const download = async (
     response.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + name);
   }
   response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
-  await stream.pipeTo(Writable.toWeb(response), { signal });
+  const sink = Writable.toWeb(response);
+  if (!progress) {
+    await stream.pipeTo(sink, { signal });
+    return;
+  }
+  const writer = sink.getWriter();
+  let bytes = 0n;
+  try {
+    await stream.pipeTo(
+      new WritableStream<Uint8Array>({
+        async write(chunk) {
+          await writer.write(chunk);
+          bytes += BigInt(chunk.byteLength);
+          progress(bytes);
+        },
+        close: () => writer.close(),
+        abort: (reason) => writer.abort(reason),
+      }),
+      { signal },
+    );
+  } finally {
+    writer.releaseLock();
+  }
 };
 
 const removeStagedFile = async (provider: RemoteProvider, target: ProviderPath) => {
@@ -144,6 +167,7 @@ export const upload = async (
   request: IncomingMessage,
   url: URL,
   signal: AbortSignal,
+  progress?: (bytes: bigint) => void,
 ) => {
   const length = request.headers['content-length'];
   const size = byteCount.parse(url.searchParams.get('expectedSize') ?? length);
@@ -154,7 +178,7 @@ export const upload = async (
   const stream = Readable.toWeb(request, {
     strategy: { highWaterMark: 65536, size: (chunk: Uint8Array) => chunk.byteLength },
   }) as ReadableStream<Uint8Array>;
-  const source = verified(stream, size, request);
+  const source = verified(stream, size, request, progress);
   try {
     await writeFile(provider, destination, source, size, overwrite, signal);
   } finally {

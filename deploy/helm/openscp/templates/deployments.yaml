@@ -1,0 +1,153 @@
+{{- $root := . -}}
+{{- $api := .Values.adminApi -}}
+{{- $webClient := .Values.web.clientId -}}
+{{- $uiClient := .Values.adminUi.clientId -}}
+{{- if not (regexMatch "^https://[^/@?#[:space:]]+(/[^/?#[:space:]]+)*/realms/[^/?#[:space:]]+$" .Values.keycloak.issuer) -}}
+{{- fail "keycloak.issuer must be the full HTTPS URL of the external Keycloak realm" -}}
+{{- end -}}
+{{- $issuerOrigin := regexFind "^https://[^/]+" .Values.keycloak.issuer -}}
+{{- $_ := include "openscp.originAuthority" (dict "url" $issuerOrigin "field" "keycloak.issuer") -}}
+{{- range $client := list $webClient $uiClient -}}
+{{- if not (regexMatch "^[A-Za-z0-9._-]{1,128}$" $client) -}}
+{{- fail "web.clientId and adminUi.clientId must be valid OIDC client IDs" -}}
+{{- end -}}
+{{- end -}}
+{{- if eq $webClient $uiClient -}}
+{{- fail "web.clientId and adminUi.clientId must be different" -}}
+{{- end -}}
+{{- if and $api.authorizedClientIds (or (not (has $uiClient $api.authorizedClientIds)) (has $webClient $api.authorizedClientIds)) -}}
+{{- fail "adminApi.authorizedClientIds must include Admin UI and exclude the Web client" -}}
+{{- end -}}
+{{- if ne (empty $api.secretKeyId) (empty $api.secrets.catalogKeysKey) -}}
+{{- fail "adminApi.secretKeyId and adminApi.secrets.catalogKeysKey must be set together" -}}
+{{- end -}}
+{{- if ne (empty $api.directory.clientId) (empty $api.directory.secretKey) -}}
+{{- fail "adminApi.directory.clientId and adminApi.directory.secretKey must be set together" -}}
+{{- end -}}
+{{- if $api.directory.clientId -}}
+{{- if or (eq $api.directory.clientId $webClient) (eq $api.directory.clientId $uiClient) (has $api.directory.clientId $api.authorizedClientIds) -}}
+{{- fail "adminApi.directory.clientId must be separate from the Web and Admin login clients" -}}
+{{- end -}}
+{{- end -}}
+{{- if and $api.catalogCheckUrl (not (regexMatch "^https://[^/@?#[:space:]]+/internal/v1/catalog/check$" $api.catalogCheckUrl)) -}}
+{{- fail "adminApi.catalogCheckUrl must be an HTTPS URL ending in /internal/v1/catalog/check" -}}
+{{- end -}}
+{{- if $api.catalogCheckUrl -}}
+{{- $checkOrigin := regexFind "^https://[^/]+" $api.catalogCheckUrl -}}
+{{- $_ := include "openscp.originAuthority" (dict "url" $checkOrigin "field" "adminApi.catalogCheckUrl") -}}
+{{- end -}}
+{{- if not (has .Values.global.logLevel (list "debug" "info" "warn" "error" "off")) -}}
+{{- fail "global.logLevel must be debug, info, warn, error or off" -}}
+{{- end -}}
+{{- if lt (int $api.replicaCount) 1 -}}
+{{- fail "adminApi.replicaCount must be at least one" -}}
+{{- end -}}
+{{- $origins := dict
+  "web" (include "openscp.originAuthority" (dict "url" .Values.web.publicUrl "field" "web.publicUrl"))
+  "admin-api" (include "openscp.originAuthority" (dict "url" .Values.adminApi.publicUrl "field" "adminApi.publicUrl"))
+  "admin-ui" (include "openscp.originAuthority" (dict "url" .Values.adminUi.publicUrl "field" "adminUi.publicUrl")) }}
+{{- if ne (len (uniq (values $origins))) 3 -}}
+{{- fail "web.publicUrl, adminApi.publicUrl and adminUi.publicUrl must use distinct HTTPS origins" -}}
+{{- end -}}
+{{- range $name, $component := dict "web" .Values.web "admin-api" .Values.adminApi "admin-ui" .Values.adminUi }}
+{{- $labels := dict "root" $root "component" $name }}
+{{- $authority := get $origins $name }}
+{{- $web := eq $name "web" }}
+{{- $api := eq $name "admin-api" }}
+{{- $metrics := get $component "metrics" | default dict }}
+{{- $probes := list
+      (dict "name" "startupProbe" "period" 2 "timeout" 2 "failures" 30)
+      (dict "name" "livenessProbe" "period" 10 "timeout" 2 "failures" 3)
+      (dict "name" "readinessProbe" "period" 5 "timeout" 4 "failures" 3) }}
+{{- if and $metrics.enabled (or (lt (int $metrics.port) 1) (gt (int $metrics.port) 65535) (eq (int $metrics.port) 8080)) }}
+{{- fail (printf "%s.metrics.port must be a valid port other than 8080" $name) }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "openscp.componentName" $labels }}
+  labels:
+    {{- include "openscp.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name | quote }}
+    app.kubernetes.io/part-of: {{ ternary "openscp" "openscp-admin" $web | quote }}
+spec:
+  replicas: {{ if $api }}{{ int $component.replicaCount }}{{ else }}1{{ end }}
+  {{- if not $api }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "openscp.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "openscp.labels" $root | nindent 8 }}
+        app.kubernetes.io/component: {{ $name | quote }}
+        app.kubernetes.io/part-of: {{ ternary "openscp" "openscp-admin" $web | quote }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "openscp.podSecurityContext" $root | nindent 8 }}
+      {{- with $root.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "openscp.image" $component.image | quote }}
+          imagePullPolicy: {{ $component.image.pullPolicy | quote }}
+          securityContext:
+            {{- include "openscp.containerSecurityContext" $root | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+            {{- if $metrics.enabled }}
+            - name: metrics
+              containerPort: {{ int $metrics.port }}
+            {{- end }}
+          env:
+            - name: OPENSCP_LOG_LEVEL
+              value: {{ $root.Values.global.logLevel | quote }}
+            {{- include (printf "openscp.env.%s" $name) $root | nindent 12 }}
+            {{- if $metrics.enabled }}
+            - name: OPENSCP_ADMIN_METRICS_PORT
+              value: {{ int $metrics.port | quote }}
+            {{- end }}
+            {{- with include "openscp.caEnvironment" $root }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- range $probe := $probes }}
+          {{ $probe.name }}:
+            httpGet:
+              {{- if $web }}
+              path: /
+              {{- else if eq $probe.name "readinessProbe" }}
+              path: /health/ready
+              {{- else }}
+              path: /health/live
+              {{- end }}
+              port: http
+              {{- if not $api }}
+              httpHeaders:
+                - name: Host
+                  value: {{ $authority | quote }}
+              {{- end }}
+            periodSeconds: {{ $probe.period }}
+            timeoutSeconds: {{ $probe.timeout }}
+            failureThreshold: {{ $probe.failures }}
+          {{- end }}
+          {{- with $component.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with include "openscp.caMounts" $root }}
+          volumeMounts:
+            {{- . | nindent 12 }}
+          {{- end }}
+      {{- with include "openscp.caVolumes" $root }}
+      volumes:
+        {{- . | nindent 8 }}
+      {{- end }}
+{{- end }}

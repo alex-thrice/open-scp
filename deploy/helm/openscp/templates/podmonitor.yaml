@@ -1,0 +1,25 @@
+{{- $monitor := .Values.monitoring.podMonitor -}}
+{{- if $monitor.enabled }}
+{{- if not (or .Values.adminApi.metrics.enabled .Values.adminUi.metrics.enabled) }}
+{{- fail "monitoring.podMonitor.enabled requires adminApi.metrics.enabled or adminUi.metrics.enabled" }}
+{{- end }}
+{{- $labels := include "openscp.labels" . | fromYaml }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "openscp.componentName" (dict "root" . "component" "monitor") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- merge $labels $monitor.additionalLabels | toYaml | nindent 4 }}
+spec:
+  jobLabel: app.kubernetes.io/part-of
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+      app.kubernetes.io/part-of: openscp-admin
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ $monitor.interval | quote }}
+      scrapeTimeout: {{ $monitor.scrapeTimeout | quote }}
+{{- end }}
