@@ -195,6 +195,7 @@ export const workspaceRequestSchema = z.discriminatedUnion('action', [
   }),
   z.strictObject({
     action: z.literal('save-profile'),
+    kind: z.enum(['scp', 'sftp']).optional(),
     profile: profileDraftSchema,
     secret: z.string().max(65536).optional(),
   }),
@@ -312,7 +313,7 @@ export const workspaceSnapshotSchema = z.strictObject({
     z.strictObject({
       workspaceId: id,
       profileId: id,
-      kind: z.enum(['ftp', 'google', 'icloud', 'mailru', 'sftp', 's3', 'yandex']).optional(),
+      kind: z.enum(['ftp', 'google', 'icloud', 'mailru', 'scp', 'sftp', 's3', 'yandex']).optional(),
       name: z.string(),
       state: z.enum(['connected', 'connecting', 'disconnected', 'disconnecting', 'failed']),
       connectionStage: z
@@ -325,6 +326,7 @@ export const workspaceSnapshotSchema = z.strictObject({
           'handshaking',
           'loading-directory',
           'negotiating',
+          'opening-scp',
           'opening-sftp',
           'resolving-credentials',
           'starting',

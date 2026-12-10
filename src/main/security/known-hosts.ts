@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { isSshProfile } from '@shared/models/connection-profile';
 import type { ProfileStore } from '../persistence/profile-store';
 
 export const importKnownHosts = (store: ProfileStore, content: string) => {
@@ -44,7 +45,7 @@ export const importKnownHosts = (store: ProfileStore, content: string) => {
       const expected = Buffer.from(hashText ?? '', 'base64');
       candidates = store
         .list()
-        .filter((profile) => profile.kind === 'sftp')
+        .filter(isSshProfile)
         .map((profile) =>
           profile.port === 22 ? profile.host : `[${profile.host}]:${profile.port}`,
         )

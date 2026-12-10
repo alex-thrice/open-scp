@@ -57,7 +57,7 @@ opens its default system application; double-clicking a folder opens it in the p
 Drag local files into a system file manager or another application that accepts
 file drops. Multiple files and drops between OpenSCP panels are supported.
 
-For SFTP, FTP or S3 files, choose **Prepare files for another application** from
+For SFTP, SCP, FTP or S3 files, choose **Prepare files for another application** from
 the toolbar or context menu. After downloading, drag the resulting drag button
 to the other window. Preparation shows progress and can be canceled. It supports
 up to 100 regular files; folders and symlinks can only be dragged between OpenSCP
@@ -67,21 +67,21 @@ the next application launch.
 
 ## SSH terminal and external editing
 
-A connected SFTP panel offers **Open SSH terminal**. On Windows, choose OpenSSH
+A connected SFTP or SCP panel offers **Open SSH terminal**. On Windows, choose OpenSSH
 or PuTTY in **Settings → Advanced → SSH terminal**. OpenSSH is the default;
 a previously saved PuTTY path preserves that client until you change the selection.
 macOS and Linux use a system terminal with OpenSSH. Host, port, username and a
 compatible private key come from the profile; the session starts in the panel's
 current folder. Passwords and key passphrases are not passed as command-line
 arguments. The client may prompt for credentials and server fingerprint confirmation.
-The client choice does not affect SFTP browsing or file transfers.
+The client choice does not affect browsing or file transfers over SFTP or SCP.
 See [setup and key compatibility](getting-started.md#ssh-terminal-on-windows-openssh-or-putty).
 
 F4 opens a regular local file directly in an external editor. Defaults are Notepad
 on Windows, TextEdit on macOS and an available system editor on Linux. Choose an
 editor in **Settings → Advanced**. On macOS, select the application `.app` itself.
 
-For SFTP, S3 and FTP, OpenSCP creates a protected temporary copy and offers to upload
+For SFTP, SCP, S3 and FTP, OpenSCP creates a protected temporary copy and offers to upload
 it after modification. Before uploading it checks the remote metadata and SHA-256
 again. A concurrent remote change requires separate overwrite confirmation.
 Unfinished temporary edits can be recovered after an unexpected restart.
@@ -101,7 +101,7 @@ the profile's initial folder or the root and shows a notice. A failed navigation
 does not replace the last working path. **Remember session paths** is enabled by
 default; disabling it clears path history and stops saving it.
 
-An SFTP connection shows its current stage and can be canceled. Network, host-key
+An SFTP or SCP connection shows its current stage and can be canceled. Network, host-key
 and authentication errors are distinguished. An absent or rejected password opens
 a retry prompt. It is saved to protected storage only when you choose to save it
 and the connection succeeds.
@@ -134,14 +134,14 @@ in the shared history.
 
 **Connections** provides search, folders, editing, duplication, deletion and
 import/export. Double-click or press Enter on a profile to open it in the active
-local panel. SCP is not supported.
+local panel.
 
 Exports include empty folders and connection details such as server names,
 usernames, access key IDs and paths. They exclude passwords, tokens and private-key
 contents. Review an export before sharing it, and enter credentials after importing.
 
 Import trusted known_hosts files in **Settings → Advanced**. For hashed hostnames,
-create SFTP profiles first so entries can be matched. Import does not replace a
+create SFTP or SCP profiles first so entries can be matched. Import does not replace a
 different already trusted key. Patterns, certificates and marker lines are not
 supported; the result reports skipped records. Verify a new fingerprint through
 a trusted channel before accepting it.

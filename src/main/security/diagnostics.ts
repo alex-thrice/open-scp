@@ -31,6 +31,7 @@ export class Diagnostics {
           ftp: snapshot.profiles.filter((item) => item.kind === 'ftp').length,
           mailru: snapshot.profiles.filter((item) => item.kind === 'mailru').length,
           s3: snapshot.profiles.filter((item) => item.kind === 's3').length,
+          scp: snapshot.profiles.filter((item) => item.kind === 'scp').length,
           sftp: snapshot.profiles.filter((item) => item.kind === 'sftp').length,
         },
         sessions: snapshot.sessions.map(({ kind, state }) => ({ kind, state })),

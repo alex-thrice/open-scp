@@ -43,7 +43,7 @@ export const productResources = {
       import: 'Import profiles',
       knownHosts: 'Import known_hosts',
       importWarning:
-        'Only import a file you trust. Existing host keys are never replaced. Hashed hosts are matched against saved SFTP profiles; wildcard and marker entries are skipped.',
+        'Only import a file you trust. Existing host keys are never replaced. Hashed hosts are matched against saved SFTP and SCP profiles; wildcard and marker entries are skipped.',
       archiveWarning:
         'Exports include server names, usernames and paths, but no passwords, private key contents or session tokens. Imported profiles need credentials to be configured.',
       content: 'File contents',
@@ -116,7 +116,7 @@ export const productResources = {
       import: 'Импорт профилей',
       knownHosts: 'Импорт known_hosts',
       importWarning:
-        'Импортируйте только доверенный файл. Существующие ключи серверов не заменяются. Хешированные имена сопоставляются с сохранёнными SFTP-профилями; шаблоны и записи с маркерами пропускаются.',
+        'Импортируйте только доверенный файл. Существующие ключи серверов не заменяются. Хешированные имена сопоставляются с профилями SFTP и SCP; шаблоны и записи с маркерами пропускаются.',
       archiveWarning:
         'Экспорт содержит имена серверов, пользователей и пути, но не пароли, содержимое приватных ключей или токены сессии. После импорта нужно настроить учётные данные.',
       content: 'Содержимое файла',

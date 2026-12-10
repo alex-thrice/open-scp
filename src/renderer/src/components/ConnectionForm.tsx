@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { WorkspaceResult } from '@shared/ipc/workspace';
 import { useTranslation } from 'react-i18next';
-import type { SftpConnectionProfile } from '@shared/models/connection-profile';
+import type { SshConnectionProfile } from '@shared/models/connection-profile';
 import type { WorkspaceRunner } from './useWorkspaceService';
 import { Dialog } from './Dialog';
 import { PasswordInput } from './PasswordInput';
@@ -9,6 +9,7 @@ import { useProfileConnectionTest } from './useProfileConnectionTest';
 
 export const ConnectionForm = ({
   profile,
+  kind = profile?.kind ?? 'sftp',
   run,
   onClose,
   onConfirm,
@@ -17,7 +18,8 @@ export const ConnectionForm = ({
   afterSave,
   initialName,
 }: {
-  readonly profile: SftpConnectionProfile | undefined;
+  readonly profile: SshConnectionProfile | undefined;
+  readonly kind?: SshConnectionProfile['kind'];
   readonly run: WorkspaceRunner;
   readonly onClose: () => void;
   readonly onConfirm?: () => void;
@@ -53,6 +55,7 @@ export const ConnectionForm = ({
     try {
       const result = await run({
         action: 'save-profile',
+        ...(kind === 'scp' ? { kind } : {}),
         profile: {
           id: profile?.id ?? createdId,
           name: String(data.get('name')),

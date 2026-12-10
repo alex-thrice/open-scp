@@ -1,4 +1,5 @@
 import type { WorkspaceRequest, WorkspaceSnapshot } from '@shared/ipc/workspace';
+import type { ProviderKind } from '@shared/models/provider-path';
 import type { IconName } from './Icon';
 
 export type PaneSide = 'left' | 'right';
@@ -6,7 +7,7 @@ export interface PaneLocation {
   readonly localPath?: string;
   readonly path: string;
   readonly title: string;
-  readonly kind: 'google' | 'ftp' | 'icloud' | 'local' | 'mailru' | 'sftp' | 's3' | 'yandex';
+  readonly kind: ProviderKind;
   readonly ready: boolean;
   readonly writable: boolean;
 }
@@ -36,7 +37,7 @@ export const protocolIcon = (kind: PaneLocation['kind']): IconName =>
           ? 'YandexDisk'
           : kind === 's3'
             ? 'Database'
-            : kind === 'sftp'
+            : kind === 'sftp' || kind === 'scp'
               ? 'ShieldCheck'
               : kind === 'ftp'
                 ? 'Plug'

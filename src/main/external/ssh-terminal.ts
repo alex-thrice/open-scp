@@ -3,7 +3,7 @@ import { writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { spawn } from 'node:child_process';
-import type { SftpConnectionProfile } from '@shared/models/connection-profile';
+import type { SshConnectionProfile } from '@shared/models/connection-profile';
 import { applicationErrorCodes } from '@shared/errors/application-error';
 import { ApplicationError } from '../ipc/application-error';
 
@@ -59,7 +59,7 @@ const createRemoteShellCommand = (directory: string): string =>
   `cd -- ${quoteShellArgument(directory)}; exec "\${SHELL:-/bin/sh}" -l`;
 
 export const createOpenSshArguments = (
-  profile: SftpConnectionProfile,
+  profile: SshConnectionProfile,
   directory?: string,
 ): readonly string[] => [
   '-p',
@@ -81,7 +81,7 @@ const quoteWindowsArgument = (value: string): string =>
     .replace(/\\+$/u, (backslashes) => `${backslashes}${backslashes}`)}"`;
 
 const createWindowsOpenSshCommand = (
-  profile: SftpConnectionProfile,
+  profile: SshConnectionProfile,
   environment: NodeJS.ProcessEnv,
   directory: string | undefined,
 ): readonly string[] => {
@@ -130,7 +130,7 @@ exit 2
 };
 
 export const createPuttyArguments = (
-  profile: SftpConnectionProfile,
+  profile: SshConnectionProfile,
   commandPath?: string,
 ): readonly string[] => [
   '-ssh',
@@ -146,7 +146,7 @@ export const createPuttyArguments = (
 ];
 
 export const createMacTerminalCommand = (
-  profile: SftpConnectionProfile,
+  profile: SshConnectionProfile,
   scriptPath: string,
   directory?: string,
 ): string =>
@@ -192,7 +192,7 @@ const startFirstAvailable = async (
 };
 
 export const openSshTerminal = async (
-  profile: SftpConnectionProfile,
+  profile: SshConnectionProfile,
   configuredPuttyPath: string | null,
   options: SshTerminalOptions = {},
 ): Promise<void> => {

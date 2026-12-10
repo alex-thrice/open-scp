@@ -1,7 +1,7 @@
 export type ProviderConnectionState =
   'connected' | 'connecting' | 'disconnected' | 'disconnecting' | 'failed';
 
-export type SftpConnectionStage =
+export type SshConnectionStage =
   | 'authenticating'
   | 'cancelled'
   | 'connected'
@@ -9,6 +9,7 @@ export type SftpConnectionStage =
   | 'failed'
   | 'handshaking'
   | 'loading-directory'
+  | 'opening-scp'
   | 'opening-sftp'
   | 'resolving-credentials'
   | 'starting'
@@ -25,7 +26,7 @@ export type FtpConnectionStage =
   | 'resolving-credentials'
   | 'starting';
 
-export type ProviderConnectionStage = FtpConnectionStage | SftpConnectionStage;
+export type ProviderConnectionStage = FtpConnectionStage | SshConnectionStage;
 
 export interface ProviderSessionSnapshot {
   readonly connectedAt?: string;

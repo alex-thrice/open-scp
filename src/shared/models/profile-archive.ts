@@ -48,7 +48,7 @@ export const profileArchiveSchema = z.strictObject({
           group: z.string().max(100),
         }),
         z.strictObject({
-          kind: z.literal('sftp'),
+          kind: z.enum(['scp', 'sftp']),
           profile: profileDraftSchema.refine((profile) => profile.id === null),
           group: z.string().max(100),
         }),

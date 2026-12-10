@@ -1444,7 +1444,7 @@ describe('App', () => {
     );
   });
 
-  it('shows SFTP, S3 and explicitly insecure FTP editors without a redundant Close button', async () => {
+  it('shows the supported connection editors without a redundant Close button', async () => {
     statefulApi({ icloudRemotes: [], rcloneAvailable: true });
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Connections' }));
@@ -1459,6 +1459,7 @@ describe('App', () => {
         .map((item) => item.textContent),
     ).toEqual([
       'SFTP',
+      'SCP',
       'S3',
       'FTP',
       'Mail.ru Cloud',
@@ -1466,6 +1467,9 @@ describe('App', () => {
       'Google Drive',
       'iCloud Drive',
     ]);
+    fireEvent.change(type, { target: { value: 'scp' } });
+    expect(screen.getByLabelText('Authentication')).toBeTruthy();
+    expect((screen.getByLabelText('Port') as HTMLInputElement).value).toBe('22');
     fireEvent.change(type, { target: { value: 's3' } });
     expect(screen.getByText('S3-compatible storage')).toBeTruthy();
     expect(screen.getByLabelText('Secret access key')).toBeTruthy();

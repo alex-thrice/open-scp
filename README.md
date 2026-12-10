@@ -17,7 +17,7 @@ _Actual application window with synthetic demo files and a separate profile._
 
 ## What you can do
 
-- Browse local folders, SFTP and FTP servers, S3-compatible storage and cloud drives.
+- Browse local folders, SFTP, SCP and FTP servers, S3-compatible storage and cloud drives.
 - Upload, download and copy between connected sources through your computer.
 - Create folders, rename files, handle overwrite conflicts and follow transfer progress.
 - Organize saved connections into folders and find them by name.
@@ -51,7 +51,7 @@ The release page lists the packages actually available for that version.
 | SSH terminal on Windows       | Windows [OpenSSH Client](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) or [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html); choose in **Settings → Advanced → SSH terminal** |
 
 These programs are not bundled with OpenSCP. OpenSSH is the default Windows SSH
-terminal client; PuTTY remains available as an option. SFTP browsing and file
+terminal client; PuTTY remains available as an option. SFTP and SCP browsing and file
 transfers work independently of the external terminal client.
 See [installation steps](docs/user/getting-started.md#additional-tools).
 
@@ -65,7 +65,7 @@ See [installation steps](docs/user/getting-started.md#additional-tools).
    If a name already exists, choose whether to overwrite, skip or keep both.
 
 You can try these steps between two local folders before connecting a server.
-For a first SFTP connection, verify the fingerprint with the server administrator
+For a first SFTP or SCP connection, verify the fingerprint with the server administrator
 before accepting it.
 
 ## Connections
@@ -74,6 +74,7 @@ before accepting it.
 | --------------------------- | ------------------------------------------------------------------------------- |
 | Local folders               | Access to the folder on your computer                                           |
 | SFTP                        | Server address, username and password, private key or SSH Agent                 |
+| [SCP](docs/user/scp.md)     | SSH credentials, a compatible shell and SCP tools on the server                 |
 | FTP                         | Address, username and password; plain FTP is unencrypted, FTPS is not supported |
 | S3 / compatible storage     | Region, bucket and access keys; a custom endpoint for services such as MinIO    |
 | Mail.ru Cloud               | Account email and an external application password with Cloud access            |
@@ -88,7 +89,6 @@ each account. Native Google documents and shortcuts are currently hidden.
 
 Cloud integrations have additional limitations and real-account acceptance checks
 remain open. Read the service guides before relying on a new connection for important files.
-Despite the application name, the SCP protocol is not currently supported.
 
 ## Help
 

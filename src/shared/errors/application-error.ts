@@ -22,6 +22,7 @@ export const applicationErrorCodes = {
   authenticationFailed: 'AUTHENTICATION_FAILED',
   mailruWebdavAccessDenied: 'MAILRU_WEBDAV_ACCESS_DENIED',
   connectionFailed: 'CONNECTION_FAILED',
+  scpServerUnsupported: 'SCP_SERVER_UNSUPPORTED',
   externalApplicationFailed: 'EXTERNAL_APPLICATION_FAILED',
   externalApplicationUnavailable: 'EXTERNAL_APPLICATION_UNAVAILABLE',
   unsafeResume: 'UNSAFE_RESUME',
@@ -150,6 +151,10 @@ const safeErrors = {
   [applicationErrorCodes.connectionFailed]: {
     code: applicationErrorCodes.connectionFailed,
     messageKey: 'errors.security.connectionFailed',
+  },
+  [applicationErrorCodes.scpServerUnsupported]: {
+    code: applicationErrorCodes.scpServerUnsupported,
+    messageKey: 'errors.security.scpServerUnsupported',
   },
   [applicationErrorCodes.externalApplicationFailed]: {
     code: applicationErrorCodes.externalApplicationFailed,

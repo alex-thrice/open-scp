@@ -196,6 +196,7 @@ export const resources = {
           handshaking: 'Negotiating SSH connection',
           'loading-directory': 'Loading directory',
           negotiating: 'Negotiating FTP features',
+          'opening-scp': 'Checking SCP and the remote shell',
           'opening-sftp': 'Opening SFTP channel',
           'resolving-credentials': 'Preparing credentials',
           starting: 'Starting connection',
@@ -362,6 +363,8 @@ export const resources = {
           hostKeyChanged: 'Server identity changed. Connection blocked.',
           authenticationFailed: 'Authentication failed. Check your credentials.',
           connectionFailed: 'Cannot connect to the server. Check the address, port and network.',
+          scpServerUnsupported:
+            'SCP requires a remote POSIX shell, scp and compatible stat, mv and mktemp utilities.',
         },
         transfer: {
           unsafeResume: 'The source or partial file changed. Resume is unsafe; restart from zero.',
@@ -673,6 +676,7 @@ export const resources = {
           handshaking: 'Согласование SSH-соединения',
           'loading-directory': 'Загрузка каталога',
           negotiating: 'Согласование возможностей FTP',
+          'opening-scp': 'Проверка SCP и оболочки на сервере',
           'opening-sftp': 'Открытие SFTP-канала',
           'resolving-credentials': 'Подготовка учётных данных',
           starting: 'Запуск подключения',
@@ -817,6 +821,8 @@ export const resources = {
           hostKeyChanged: 'Ключ сервера изменился. Подключение заблокировано.',
           authenticationFailed: 'Ошибка аутентификации. Проверьте учётные данные.',
           connectionFailed: 'Не удалось подключиться. Проверьте адрес, порт и сеть.',
+          scpServerUnsupported:
+            'Для SCP на сервере нужны POSIX-оболочка, scp и совместимые утилиты stat, mv и mktemp.',
         },
         mailru: {
           webdavAccessDenied:

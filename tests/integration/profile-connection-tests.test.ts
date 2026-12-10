@@ -8,7 +8,7 @@ import { WorkspaceService } from '../../src/main/sessions/workspace-service';
 import { fixtureProfile } from './sftp-harness';
 import { ftpFixtureProfile } from './ftp-harness';
 import { minioProfile } from './s3-harness';
-import type { SftpConnectionProfile } from '../../src/shared/models/connection-profile';
+import type { SshConnectionProfile } from '../../src/shared/models/connection-profile';
 
 const setup = () => {
   const database = openDatabase(':memory:');
@@ -45,7 +45,7 @@ describe('Saved profile connection checks against protocol fixtures', () => {
     if (profile.kind !== 'sftp') throw new Error('SFTP profile missing.');
     return profile;
   };
-  const hostChallenge = async (profile: SftpConnectionProfile) => {
+  const hostChallenge = async (profile: SshConnectionProfile) => {
     const response = await data.service.execute({ action: 'test-profile', profileId: profile.id });
     if (response.connectionTest?.status !== 'host-key-required')
       throw new Error('Expected an unknown host key.');
@@ -128,6 +128,26 @@ describe('Saved profile connection checks against protocol fixtures', () => {
     await expect(
       data.service.execute({ action: 'test-profile', profileId: profile.id }),
     ).rejects.toMatchObject({ code: 'PROVIDER_NOT_FOUND' });
+  });
+
+  it('tests a saved SCP profile through SSH host trust without opening a panel', async () => {
+    const profile = data.store.save(
+      {
+        ...fixtureProfile(),
+        kind: 'scp',
+        authentication: { method: 'password', secret: reference() },
+      },
+      'fixture-password-only',
+    );
+    if (profile.kind !== 'scp') throw new Error('SCP profile missing.');
+    const challenge = await hostChallenge(profile);
+    const result = await data.service.execute({
+      action: 'test-profile',
+      profileId: profile.id,
+      trustFingerprint: challenge.fingerprint,
+    });
+    expect(result.connectionTest).toEqual({ status: 'success' });
+    expect(result.snapshot.sessions).toHaveLength(0);
   });
 
   it('does not trust a forged fingerprint, a changed profile or a changed server key', async () => {

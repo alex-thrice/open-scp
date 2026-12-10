@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { useTranslation } from 'react-i18next';
 import type { LocalDirectoryListing } from '@shared/ipc/contracts';
 import type { Appearance, WorkspaceResult, WorkspaceSnapshot } from '@shared/ipc/workspace';
+import { isSshProfile } from '@shared/models/connection-profile';
 import { parseS3Path, s3Child } from '@shared/models/s3-path';
 import { defaultKeyboardShortcuts } from '@shared/models/keyboard-shortcuts';
 import {
@@ -473,7 +474,7 @@ export const FilePane = ({
         );
       },
     });
-  if (kind === 'sftp' && session?.state === 'connected')
+  if ((kind === 'sftp' || kind === 'scp') && session?.state === 'connected')
     commands.push({
       id: 'terminal',
       label: t('terminal.open'),
@@ -626,7 +627,7 @@ export const FilePane = ({
         {session?.hostKey ? (
           <div className="host-key" role="alert">
             <code>
-              {hostProfile?.kind === 'sftp' ? `${hostProfile.host}:${hostProfile.port}` : ''}
+              {isSshProfile(hostProfile) ? `${hostProfile.host}:${hostProfile.port}` : ''}
             </code>
             <strong>
               {t(session.hostKey.changed ? 'connections.changedKey' : 'connections.unknownKey')}
