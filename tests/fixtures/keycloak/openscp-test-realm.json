@@ -1,0 +1,230 @@
+{
+  "realm": "openscp-test",
+  "enabled": true,
+  "sslRequired": "all",
+  "defaultSignatureAlgorithm": "RS256",
+  "accessTokenLifespan": 60,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "groups": [
+    {
+      "name": "operators",
+      "subGroups": [
+        {
+          "name": "reviewers"
+        }
+      ]
+    },
+    {
+      "name": "viewers",
+      "subGroups": [
+        {
+          "name": "reviewers"
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "openscp-web-public",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://127.0.0.1:8790/auth/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://127.0.0.1:8790/auth/signed-out"
+      },
+      "protocolMappers": [
+        {
+          "name": "OpenSCP Admin API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "openscp-admin-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "openscp-web-confidential",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OPENSCP_TEST_WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://127.0.0.1:8790/auth/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://127.0.0.1:8790/auth/signed-out"
+      },
+      "protocolMappers": [
+        {
+          "name": "OpenSCP Admin API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "openscp-admin-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "openscp-admin-api",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "openscp-admin-ui",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OPENSCP_TEST_ADMIN_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://127.0.0.1:8792/auth/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://127.0.0.1:8792/auth/signed-out"
+      },
+      "protocolMappers": [
+        {
+          "name": "OpenSCP Admin API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "openscp-admin-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "openscp-directory-service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OPENSCP_TEST_DIRECTORY_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": ["roles", "kc-admin-api"]
+    }
+  ],
+  "users": [
+    {
+      "id": "ef0458b7-f6bd-4faa-b5a3-2b9eea34f87c",
+      "username": "alice",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Operator",
+      "email": "alice@example.test",
+      "groups": ["/operators"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${OPENSCP_TEST_USER_A_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "openscp-admin-api": ["catalog-admin", "catalog-checker", "audit-reader"]
+      }
+    },
+    {
+      "id": "fc0d970d-69d3-4f90-bbed-9654ded69a65",
+      "username": "bob",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Observer",
+      "email": "bob@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${OPENSCP_TEST_USER_B_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "service-account-openscp-directory-service",
+      "enabled": true,
+      "serviceAccountClientId": "openscp-directory-service",
+      "clientRoles": {
+        "realm-management": ["view-users"]
+      }
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Directory",
+      "email": "carol@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${OPENSCP_TEST_DIRECTORY_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "openscp-admin-api": ["access-admin"]
+      },
+      "groups": ["/operators/reviewers"]
+    }
+  ],
+  "roles": {
+    "client": {
+      "openscp-admin-api": [
+        {
+          "name": "catalog-admin"
+        },
+        {
+          "name": "catalog-checker"
+        },
+        {
+          "name": "access-admin"
+        },
+        {
+          "name": "audit-reader"
+        }
+      ]
+    }
+  },
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "openscp-directory-service",
+        "roles": ["view-users"]
+      }
+    ]
+  }
+}

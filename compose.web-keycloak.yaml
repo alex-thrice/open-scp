@@ -1,0 +1,13 @@
+# Use with compose.dev.yaml behind an HTTPS reverse proxy that preserves Host.
+services:
+  web:
+    environment:
+      - OPENSCP_AUTH_PROVIDER
+      - OPENSCP_AUTH_ISSUER=${OPENSCP_AUTH_ISSUER:?Set the Keycloak issuer in .env}
+      - OPENSCP_AUTH_CLIENT_ID=${OPENSCP_AUTH_CLIENT_ID:?Set the Web OIDC client ID in .env}
+      - OPENSCP_AUTH_CLIENT_SECRET
+      - OPENSCP_ADMIN_URL
+      - OPENSCP_ADMIN_SERVICE_TOKEN
+      - OPENSCP_ADMIN_CHECK_SERVICE_TOKEN
+      - OPENSCP_PUBLIC_URL=${OPENSCP_PUBLIC_URL:?Set the HTTPS Web URL in .env}
+      - OPENSCP_WEB_STORAGE_SECRET=${OPENSCP_WEB_STORAGE_SECRET:?Set the persistent Web storage secret in .env}

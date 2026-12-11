@@ -1,0 +1,779 @@
+{
+  "annotations": { "list": [] },
+  "description": "Admin API and Admin UI metrics for one Prometheus scrape job. Use a cluster-scoped Prometheus data source for Kubernetes. Kubernetes panels need matching namespace and pod labels on Admin targets, kubelet/cAdvisor and kube-state-metrics. For Compose, keep Namespace and Pod on All.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 1,
+      "panels": [],
+      "title": "Overview",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Targets in the selected Admin scrape job. A scrape can succeed while the application is unready.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "Scrape failed", "color": "red", "index": 0 },
+                "1": { "text": "Scrape OK", "color": "green", "index": 1 }
+              }
+            }
+          ],
+          "unit": "none",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 12, "x": 0, "y": 1 },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "up{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\"}",
+          "instant": true,
+          "legendFormat": "{{instance}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Prometheus scrape health",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Cached application readiness for Admin API and Admin UI, by instance.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "Unready", "color": "red", "index": 0 },
+                "1": { "text": "Ready", "color": "green", "index": 1 }
+              }
+            }
+          ],
+          "unit": "none",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 1 },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "max by (component, instance, namespace, pod) (openscp_admin_ready{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"})",
+          "instant": true,
+          "legendFormat": "{{component}} / {{instance}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Application readiness",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 4,
+      "panels": [],
+      "title": "HTTP traffic",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Rate grouped by component and normalized route. Includes aborted requests.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "reqps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "id": 5,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "sum by (component, route) (rate(openscp_admin_http_requests_total{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"}[$__rate_interval]))",
+          "instant": false,
+          "legendFormat": "{{component}} / {{route}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP requests per second by route",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Percentage of completed HTTP responses in the 5xx class, grouped by component. Aborted requests are excluded.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "percent",
+          "min": 0,
+          "decimals": 2,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "id": 6,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "100 * (sum by (component) (rate(openscp_admin_http_requests_total{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\",status_class=\"5xx\"}[$__rate_interval])) or on (component) (0 * sum by (component) (rate(openscp_admin_http_requests_total{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\",status_class=~\"[1-5]xx\"}[$__rate_interval])))) / clamp_min(sum by (component) (rate(openscp_admin_http_requests_total{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\",status_class=~\"[1-5]xx\"}[$__rate_interval])), 1e-12)",
+          "instant": false,
+          "legendFormat": "{{component}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP 5xx responses",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "95th percentile from the request-duration histogram, aggregated across methods, outcomes and instances.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "id": 7,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "histogram_quantile(0.95, sum by (component, route, le) (rate(openscp_admin_http_request_duration_seconds_bucket{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"}[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "{{component}} / {{route}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP p95 duration by route",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Current requests summed across selected instances of each component.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "id": 8,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "sum by (component) (openscp_admin_http_in_flight_requests{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"})",
+          "instant": false,
+          "legendFormat": "{{component}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "HTTP requests in flight",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 22 },
+      "id": 9,
+      "panels": [],
+      "title": "Kubernetes pod resources",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "CPU cores from kubelet/cAdvisor. Includes workload containers and sidecars in selected Admin pods.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "suffix: cores",
+          "min": 0,
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 23 },
+      "id": 10,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "sum by (namespace, pod) (max by (namespace, pod, container, cpu) (rate(container_cpu_usage_seconds_total{namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",pod!=\"\",container!=\"\",container!=\"POD\"}[$__rate_interval]))) and on (namespace, pod) max by (namespace, pod) (up{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",pod!=\"\"})",
+          "instant": false,
+          "legendFormat": "{{namespace}} / {{pod}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "CPU usage by pod",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Working-set bytes from kubelet/cAdvisor for workload containers and sidecars in selected Admin pods.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 23 },
+      "id": 11,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "sum by (namespace, pod) (max by (namespace, pod, container) (container_memory_working_set_bytes{namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",pod!=\"\",container!=\"\",container!=\"POD\"})) and on (namespace, pod) max by (namespace, pod) (up{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",pod!=\"\"})",
+          "instant": false,
+          "legendFormat": "{{namespace}} / {{pod}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Memory working set by pod",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Cumulative restarts of containers in each current Admin pod, from kube-state-metrics.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "mappings": [],
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 12, "x": 0, "y": 31 },
+      "id": 12,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "sum by (namespace, pod) (max by (namespace, pod, container) (kube_pod_container_status_restarts_total{namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",pod!=\"\"})) and on (namespace, pod) max by (namespace, pod) (up{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",pod!=\"\"})",
+          "instant": true,
+          "legendFormat": "{{namespace}} / {{pod}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Container restarts by pod",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Kubernetes PodReady condition from kube-state-metrics. Includes Admin scrape targets with up = 0.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "Unready", "color": "red", "index": 0 },
+                "1": { "text": "Ready", "color": "green", "index": 1 }
+              }
+            }
+          ],
+          "unit": "none",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 5, "w": 12, "x": 12, "y": 31 },
+      "id": 13,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "max by (namespace, pod) (kube_pod_status_ready{namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",pod!=\"\",condition=\"true\"}) and on (namespace, pod) max by (namespace, pod) (up{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",pod!=\"\"})",
+          "instant": true,
+          "legendFormat": "{{namespace}} / {{pod}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Pod readiness",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 36 },
+      "id": 14,
+      "panels": [],
+      "title": "Admin process resources",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "RSS for each Admin server process.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 37 },
+      "id": 15,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "max by (component, namespace, pod, instance) (process_resident_memory_bytes{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"} and on (job, instance, component, namespace, pod) openscp_admin_ready{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"})",
+          "instant": false,
+          "legendFormat": "{{component}} / {{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Process resident memory",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Average CPU cores used per Admin process over the rate interval.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "suffix: cores",
+          "min": 0,
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 37 },
+      "id": 16,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "max by (component, namespace, pod, instance) (rate(process_cpu_seconds_total{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"}[$__rate_interval]) and on (job, instance, component, namespace, pod) openscp_admin_ready{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"})",
+          "instant": false,
+          "legendFormat": "{{component}} / {{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Process CPU usage",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Elapsed time since each Admin process started.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 37 },
+      "id": 17,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "clamp_min(time() - max by (component, namespace, pod, instance) (process_start_time_seconds{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"} and on (job, instance, component, namespace, pod) openscp_admin_ready{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=~\"api|ui\"}), 0)",
+          "instant": false,
+          "legendFormat": "{{component}} / {{instance}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Process uptime",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 45 },
+      "id": 18,
+      "panels": [],
+      "title": "PostgreSQL and audit maintenance",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Total and idle connections, and queued acquisitions for each Admin API pool. A sustained waiting count indicates pressure.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "mappings": [],
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 46 },
+      "id": 19,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "max by (namespace, pod, instance, state) (openscp_admin_db_pool_connections{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=\"api\",state=~\"total|idle|waiting\"})",
+          "instant": false,
+          "legendFormat": "{{instance}} / {{state}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "PostgreSQL pool pressure",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "description": "Estimated number of successful and failed retention runs during the selected range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "mappings": [],
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "error" },
+            "properties": [
+              { "id": "color", "value": { "mode": "thresholds" } },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "color": "green", "value": null },
+                    { "color": "red", "value": 1 }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 46 },
+      "id": 20,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+          "editorMode": "code",
+          "expr": "sum by (outcome) (increase(openscp_admin_audit_retention_runs_total{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\",pod=~\"${pod:regex}\",component=\"api\",outcome=~\"success|error\"}[$__range]))",
+          "instant": true,
+          "legendFormat": "{{outcome}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "File-audit retention runs",
+      "type": "stat"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["openscp", "admin", "prometheus"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": false, "text": "", "value": "" },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Prometheus",
+        "multi": false,
+        "name": "prometheus",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "current": { "selected": true, "text": "openscp-admin", "value": "openscp-admin" },
+        "description": "Exact Prometheus job name for OpenSCP Admin targets.",
+        "hide": 0,
+        "label": "Admin scrape job",
+        "name": "scrape_job",
+        "options": [{ "selected": true, "text": "openscp-admin", "value": "openscp-admin" }],
+        "query": "openscp-admin",
+        "skipUrlSync": false,
+        "type": "textbox"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+        "definition": "label_values(up{job=\"${scrape_job}\"}, namespace)",
+        "description": "Kubernetes namespace on Admin scrape targets. Choose All if the deployment has no namespace labels.",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Namespace",
+        "multi": true,
+        "name": "namespace",
+        "options": [],
+        "query": {
+          "query": "label_values(up{job=\"${scrape_job}\"}, namespace)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+        "definition": "label_values(up{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\"}, pod)",
+        "description": "Kubernetes pod on Admin scrape targets. Choose All if the deployment has no pod labels.",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Pod",
+        "multi": true,
+        "name": "pod",
+        "options": [],
+        "query": {
+          "query": "label_values(up{job=\"${scrape_job}\",namespace=~\"${namespace:regex}\"}, pod)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "OpenSCP Admin",
+  "uid": "openscp-admin",
+  "version": 1
+}

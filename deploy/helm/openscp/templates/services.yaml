@@ -1,0 +1,20 @@
+{{- $root := . }}
+{{- range $name := list "web" "admin-api" "admin-ui" }}
+{{- $labels := dict "root" $root "component" $name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "openscp.componentName" $labels }}
+  labels:
+    {{- include "openscp.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "openscp.selectorLabels" $labels | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

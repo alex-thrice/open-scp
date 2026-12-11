@@ -14,6 +14,7 @@ import {
   UploadPartCopyCommand,
   CompleteMultipartUploadCommand,
   type CompletedPart,
+  type S3ClientConfig,
 } from '@aws-sdk/client-s3';
 import type { S3ConnectionProfile } from '@shared/models/connection-profile';
 import type { FileSystemEntry } from '@shared/models/file-system-entry';
@@ -56,6 +57,7 @@ interface DeletionPlan {
 export interface S3ProviderOptions {
   readonly pageSize?: number;
   readonly client?: S3Client;
+  readonly createRequestHandler?: () => NonNullable<S3ClientConfig['requestHandler']>;
 }
 
 export class S3Provider implements FileSystemProvider {
@@ -123,7 +125,10 @@ export class S3Provider implements FileSystemProvider {
               ...(credentials.sessionToken ? { sessionToken: credentials.sessionToken } : {}),
             },
             maxAttempts: 3,
-            requestHandler: { connectionTimeout: 10000, socketTimeout: 30000 },
+            requestHandler: this.options.createRequestHandler?.() ?? {
+              connectionTimeout: 10000,
+              socketTimeout: 30000,
+            },
             requestChecksumCalculation: 'WHEN_REQUIRED',
             responseChecksumValidation: 'WHEN_REQUIRED',
           });

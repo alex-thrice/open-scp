@@ -18,7 +18,7 @@ import {
   type ApplicationErrorCode,
 } from '@shared/errors/application-error';
 import { ApplicationError } from '../../ipc/application-error';
-import { HttpClient } from '../../oauth/http-client';
+import { HttpClient, type HttpAgentFactory } from '../../oauth/http-client';
 import { nextcloudFilesPath } from './nextcloud-user';
 import { webDavCertificateAuthorities } from './tls';
 import { parseWebDavEntries } from './webdav-xml';
@@ -88,6 +88,7 @@ export class WebDavConnection<P extends DavProfile = WebDavConnectionProfile> {
     public readonly profile: P,
     private readonly getCredentials: () => Promise<{ password: string }>,
     private readonly fixtureEndpoint?: string,
+    private readonly agents?: HttpAgentFactory,
   ) {}
 
   public connect(options?: ProviderOperationOptions): Promise<void> {
@@ -135,6 +136,7 @@ export class WebDavConnection<P extends DavProfile = WebDavConnectionProfile> {
           endpoint,
           this.profile.kind,
           this.fixtureEndpoint,
+          this.agents,
         );
       transport = openTransport(this.profile.kind === 'webdav' ? this.profile.url : mailruEndpoint);
       this.transport = transport;
@@ -155,7 +157,7 @@ export class WebDavConnection<P extends DavProfile = WebDavConnectionProfile> {
         )
           throw error;
         if (!base.pathname.endsWith('/')) base.pathname += '/';
-        const client = new HttpClient(webDavCertificateAuthorities());
+        const client = new HttpClient(webDavCertificateAuthorities(), this.agents);
         let filesPath: string;
         try {
           filesPath = await nextcloudFilesPath(

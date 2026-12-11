@@ -9,3 +9,4 @@ playwright-report/
 test-results/
 pnpm-lock.yaml
 tests/fixtures/runtime/
+/deploy/helm/**/templates/

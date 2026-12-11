@@ -1,0 +1,23 @@
+keycloak:
+  issuer: https://id.example.test/realms/openscp
+
+web:
+  publicUrl: https://files.example.test
+  ingress:
+    enabled: true
+    tlsSecretName: openscp-web-tls
+
+adminApi:
+  publicUrl: https://admin-api.example.test
+  secretKeyId: key-1
+  secrets:
+    catalogKeysKey: catalog-keys
+  ingress:
+    enabled: true
+    tlsSecretName: openscp-admin-api-tls
+
+adminUi:
+  publicUrl: https://admin.example.test
+  ingress:
+    enabled: true
+    tlsSecretName: openscp-admin-ui-tls

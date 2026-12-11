@@ -1,0 +1,15 @@
+Port 22
+ListenAddress 0.0.0.0
+HostKey /var/lib/demo-sftp/hostkeys/ed25519
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+PubkeyAuthentication no
+PermitRootLogin no
+AllowUsers openscp-demo
+DisableForwarding yes
+PermitTTY no
+UseDNS no
+PrintMotd no
+ChrootDirectory /var/lib/demo-sftp/jail
+ForceCommand internal-sftp -d /files
+Subsystem sftp internal-sftp

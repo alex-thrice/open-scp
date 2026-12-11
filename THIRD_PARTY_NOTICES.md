@@ -11,6 +11,12 @@ including icons derived from Feather under MIT. Their copyright and license
 texts are preserved in `src/renderer/src/components/LICENSE.lucide` and included
 with packaged application resources as `licenses/LICENSE.lucide`.
 
+The browser build includes sql.js 1.17.0 (MIT) to read local SQLite files. The
+Docker image includes its license in `/app/licenses/LICENSE.sql.js`.
+The browser SSH terminal bundles `@xterm/xterm` 6.0.0 and `@xterm/addon-fit`
+0.11.0 under MIT. The Docker image includes their license texts in
+`/app/licenses/LICENSE.xterm` and `/app/licenses/LICENSE.xterm-addon-fit`.
+
 The installed runtime dependency tree from `pnpm-lock.yaml` was reviewed on
 2026-09-08. It uses MIT, Apache-2.0, BSD-3-Clause, ISC, Python-2.0,
 BlueOak-1.0.0, 0BSD and Unlicense terms, which allow the original application
@@ -24,6 +30,8 @@ conditions.
 | @xmldom/xmldom                      | 0.8.15   | MIT                                      |
 | electron-updater                    | 6.8.9    | MIT                                      |
 | i18next                             | 26.4.0   | MIT                                      |
+| pg                                  | 8.23.1   | MIT                                      |
+| swagger-ui-dist                     | 5.36.0   | Apache-2.0                               |
 | react / react-dom                   | 19.2.8   | MIT                                      |
 | react-i18next                       | 17.0.12  | MIT                                      |
 | ssh2 (including its Pageant helper) | 1.17.0   | MIT                                      |
@@ -41,7 +49,12 @@ The `lazy-val` package omits its license file from the published tarball; its
 MIT identifier, author and upstream repository were reviewed, and the generator
 adds the standard MIT text with the package author's copyright notice.
 
-Every package includes this file, OpenSCP's `LICENSE`, `licenses/DEPENDENCIES.txt`,
+The `pg-types@2.2.0` and `pgpass@1.0.5` npm packages omit standalone license files. The generator
+preserves the reviewed MIT notice and copyright attribution for those versions.
+Admin container images include runtime dependency notices generated with
+`pnpm licenses:check --server-only`. They do not include the Electron runtime.
+
+Every Desktop package includes this file, OpenSCP's `LICENSE`, `licenses/DEPENDENCIES.txt`,
 `licenses/dependencies.json`, `licenses/LICENSE.electron` and Electron's complete
 `licenses/LICENSES.chromium.html` under its resources directory. This also
 preserves notices for renderer/preload dependencies whose code is bundled.

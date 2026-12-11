@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LocalDirectoryListing } from '@shared/ipc/contracts';
 import type { Appearance, WorkspaceResult, WorkspaceSnapshot } from '@shared/ipc/workspace';
@@ -12,8 +12,7 @@ import {
   type FileCommand,
 } from './CommanderSurface';
 import { Dialog } from './Dialog';
-import { MailruPasswordLabel } from './MailruPasswordLabel';
-import { PasswordInput } from './PasswordInput';
+import { PasswordDialog } from './PasswordDialog';
 import { YandexAuthorizationControls } from './YandexAuthorizationControls';
 import { Icon } from './Icon';
 import { SourcePicker } from './SourcePicker';
@@ -87,7 +86,6 @@ export const FilePane = ({
   readonly onLocation: (side: PaneSide, location: PaneLocation) => void;
 }) => {
   const { t } = useTranslation();
-  const passwordId = useId();
   const shortcuts = snapshot.keyboardShortcuts ?? defaultKeyboardShortcuts;
   const session = snapshot.sessions.find((item) => item.workspaceId === paneId);
   const kind = session?.kind ?? (session ? 'sftp' : 'local');
@@ -766,71 +764,19 @@ export const FilePane = ({
         </Dialog>
       ) : null}
       {session?.passwordRequired ? (
-        <Dialog
-          title={t('connections.passwordPromptTitle')}
-          onClose={() => {
-            if (!passwordBusy) void run({ action: 'cancel-connect', workspaceId: paneId });
+        <PasswordDialog
+          name={session.name}
+          busy={passwordBusy}
+          mailru={kind === 'mailru'}
+          error={errorKey ? t(errorKey) : null}
+          onCancel={() => void run({ action: 'cancel-connect', workspaceId: paneId })}
+          onSubmit={(password, save) => {
+            setPasswordBusy(true);
+            void run({ action: 'provide-password', workspaceId: paneId, password, save }).finally(
+              () => setPasswordBusy(false),
+            );
           }}
-        >
-          <p>{t('connections.passwordPromptHint', { name: session.name })}</p>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (passwordBusy) return;
-              const form = event.currentTarget;
-              const data = new FormData(form);
-              const password = String(data.get('password') ?? '');
-              const save = data.get('save') === 'on';
-              if (!password) return;
-              form.reset();
-              setPasswordBusy(true);
-              void run({
-                action: 'provide-password',
-                workspaceId: paneId,
-                password,
-                save,
-              }).finally(() => setPasswordBusy(false));
-            }}
-          >
-            <div className="form-field">
-              {kind === 'mailru' ? (
-                <MailruPasswordLabel inputId={passwordId} />
-              ) : (
-                <label htmlFor={passwordId}>{t('connections.password')}</label>
-              )}
-              <PasswordInput
-                id={passwordId}
-                autoFocus
-                autoComplete="current-password"
-                disabled={passwordBusy}
-                maxLength={65536}
-                name="password"
-                required
-              />
-            </div>
-            <label className="checkbox-label">
-              <input disabled={passwordBusy} name="save" type="checkbox" />
-              <span>{t('connections.savePassword')}</span>
-            </label>
-            {errorKey ? (
-              <p role="alert" className="inline-error">
-                {t(errorKey)}
-              </p>
-            ) : null}
-            <div className="dialog-actions">
-              <button
-                disabled={passwordBusy}
-                type="button"
-                onClick={() => void run({ action: 'cancel-connect', workspaceId: paneId })}
-              >
-                {t('connections.cancel')}
-              </button>
-              <button className="primary" disabled={passwordBusy}>
-                {t(passwordBusy ? 'ui.working' : 'connections.submitPassword')}
-              </button>
-            </div>
-          </form>
-        </Dialog>
+        />
       ) : null}
       {pendingCopies.length ? (
         <Dialog

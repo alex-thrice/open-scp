@@ -1,0 +1,26 @@
+FROM node:24-bookworm-slim AS dependencies
+WORKDIR /app
+RUN npm install --global pnpm@11.24.0
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY patches/ patches/
+RUN pnpm install --frozen-lockfile --ignore-scripts
+
+FROM dependencies AS build
+COPY vite.web.config.ts tsconfig*.json ./
+COPY src/ src/
+RUN pnpm build:web
+RUN pnpm prune --prod --ignore-scripts
+
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/out ./out
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
+COPY --from=dependencies /app/node_modules/sql.js/LICENSE ./licenses/LICENSE.sql.js
+COPY --from=dependencies /app/node_modules/@xterm/xterm/LICENSE ./licenses/LICENSE.xterm
+COPY --from=dependencies /app/node_modules/@xterm/addon-fit/LICENSE ./licenses/LICENSE.xterm-addon-fit
+COPY src/renderer/src/components/LICENSE.lucide ./licenses/LICENSE.lucide
+USER node
+ENV OPENSCP_WEB_HOST=0.0.0.0
+EXPOSE 8080
+CMD ["node", "out/web-server/index.mjs"]

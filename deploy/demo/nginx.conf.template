@@ -1,0 +1,99 @@
+resolver 127.0.0.11 valid=5s ipv6=off;
+resolver_timeout 3s;
+
+log_format openscp_demo '$remote_addr [$time_local] "$request_method $uri" $status';
+
+ssl_certificate /demo-tls/server.crt;
+ssl_certificate_key /demo-tls/server.key;
+ssl_protocols TLSv1.2 TLSv1.3;
+
+server {
+    listen ${DEMO_PORT} ssl default_server;
+    listen 9443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+    return 404;
+}
+
+server {
+    listen ${DEMO_PORT} ssl;
+    server_name openscp.localhost;
+    include /etc/nginx/demo-proxy.conf;
+
+    set $identity_upstream kk:8080;
+    set $web_upstream web:8080;
+    client_max_body_size 0;
+
+    location ~ ^/(realms|resources|admin|js)(/|$) {
+        proxy_pass http://$identity_upstream;
+    }
+
+    location ~ ^/(internal(/|$)|api/v1/admin(/|$)) {
+        return 404;
+    }
+
+    location / {
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_pass http://$web_upstream;
+    }
+}
+
+server {
+    listen ${DEMO_PORT} ssl;
+    server_name admin.localhost;
+    include /etc/nginx/demo-proxy.conf;
+
+    set $admin_ui_upstream admin-ui:8080;
+
+    location ~ ^/internal(/|$) {
+        return 404;
+    }
+
+    location / {
+        proxy_pass http://$admin_ui_upstream;
+    }
+}
+
+server {
+    listen 9443 ssl;
+    server_name api.openscp.localhost;
+    include /etc/nginx/demo-proxy.conf;
+
+    set $admin_upstream admin:8080;
+
+    location /internal/v1/ {
+        proxy_pass http://$admin_upstream;
+    }
+
+    location /api/v1/me/ {
+        proxy_pass http://$admin_upstream;
+    }
+
+    location = /api/v1/admin/me {
+        proxy_pass http://$admin_upstream;
+    }
+
+    location / {
+        return 404;
+    }
+}
+
+server {
+    listen 9443 ssl;
+    server_name check.openscp.localhost;
+    include /etc/nginx/demo-proxy.conf;
+
+    set $web_upstream web:8080;
+
+    location = /internal/v1/catalog/check {
+        proxy_set_header Host openscp.localhost:${DEMO_PORT};
+        proxy_set_header Connection "";
+        proxy_pass http://$web_upstream;
+    }
+
+    location / {
+        return 404;
+    }
+}

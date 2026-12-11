@@ -33,6 +33,7 @@ export abstract class SshConnection<Profile extends SshConnectionProfile> {
     public readonly profile: Profile,
     private readonly getCredentials: () => Promise<SshCredentials>,
     private readonly knownHosts: HostKeyStore,
+    private readonly resolveHost?: (host: string) => Promise<string>,
   ) {}
 
   protected abstract initialize(client: Client): Promise<void>;
@@ -55,6 +56,9 @@ export abstract class SshConnection<Profile extends SshConnectionProfile> {
     try {
       this.stage = 'resolving-credentials';
       const credentials = await this.getCredentials();
+      const address = this.resolveHost
+        ? await this.resolveHost(this.profile.host)
+        : this.profile.host;
       if (generation !== this.generation)
         throw new ApplicationError(applicationErrorCodes.providerCancelled);
       const client = new Client();
@@ -103,7 +107,7 @@ export abstract class SshConnection<Profile extends SshConnectionProfile> {
           }, fail);
         });
         client.connect({
-          host: this.profile.host,
+          host: address,
           port: this.profile.port,
           username: this.profile.username,
           readyTimeout: this.profile.timeout ?? 20000,

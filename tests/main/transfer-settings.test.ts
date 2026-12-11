@@ -23,7 +23,7 @@ describe('transfer settings', () => {
     },
   );
 
-  it('uses WinSCP defaults for old or invalid saved settings', () => {
+  it('uses the default limits for old or invalid saved settings', () => {
     for (const value of [
       undefined,
       '{broken',

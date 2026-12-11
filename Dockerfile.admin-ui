@@ -1,0 +1,22 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+RUN npm install --global pnpm@11.24.0
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY patches/ patches/
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY vite.admin.config.ts tsconfig*.json LICENSE ./
+COPY src/ src/
+COPY scripts/generate-license-notices.mjs scripts/
+RUN pnpm run build:admin-ui && pnpm prune --prod --ignore-scripts && pnpm run licenses:check --server-only
+
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/out/admin-ui/ ./out/admin-ui/
+COPY --from=build /app/out/admin-ui-server/ ./out/admin-ui-server/
+COPY --from=build /app/build-resources/generated/server-licenses ./licenses
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
+USER node
+ENV OPENSCP_ADMIN_UI_HOST=0.0.0.0
+EXPOSE 8080
+CMD ["node", "out/admin-ui-server/index.mjs"]

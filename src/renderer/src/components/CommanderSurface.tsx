@@ -1,4 +1,11 @@
-import { useState, type ReactNode, type DragEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from './Icon';
 import {
@@ -11,11 +18,13 @@ const commandIcons: Record<string, IconName> = {
   mkdir: 'FolderPlus',
   createFile: 'FileText',
   copy: 'Copy',
+  move: 'ArrowUpRight',
   download: 'Copy',
   edit: 'Pencil',
   rename: 'TextCursorInput',
   delete: 'Trash2',
   terminal: 'SquareTerminal',
+  preview: 'FileText',
   externalDrag: 'FileOutput',
 };
 
@@ -64,6 +73,18 @@ export const CommanderSurface = ({
 }) => {
   const { t } = useTranslation();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const firstEnabled = commands.findIndex(({ disabled }) => !disabled);
+
+  useEffect(() => {
+    if (!menu) return;
+    if (firstEnabled < 0) menuRef.current?.focus();
+    const dismissOutside = ({ target }: PointerEvent) => {
+      if (!(target instanceof Node) || !menuRef.current?.contains(target)) setMenu(null);
+    };
+    document.addEventListener('pointerdown', dismissOutside, true);
+    return () => document.removeEventListener('pointerdown', dismissOutside, true);
+  }, [menu, firstEnabled]);
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest('input, select, textarea, dialog, [role="dialog"]'))
       return;
@@ -81,8 +102,8 @@ export const CommanderSurface = ({
       tabIndex={-1}
       onKeyDown={keyDown}
       onContextMenu={(event) => {
-        if ((event.target as HTMLElement).closest('input, textarea, dialog, [role="dialog"]'))
-          return;
+        const target = event.target as Element;
+        if (target.closest('input, textarea, dialog, [role="dialog"]')) return;
         event.preventDefault();
         setMenu({
           x: Math.min(event.clientX, window.innerWidth - 300),
@@ -102,8 +123,10 @@ export const CommanderSurface = ({
       {children}
       {menu ? (
         <div
+          ref={menuRef}
           className="context-menu"
           role="menu"
+          tabIndex={-1}
           aria-label={t('commander.menu')}
           style={{ left: menu.x, top: menu.y }}
           onBlur={(event) => {
@@ -115,6 +138,7 @@ export const CommanderSurface = ({
             const buttons = [
               ...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
             ];
+            if (!buttons.length) return;
             const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
             buttons[
               event.key === 'Home'
@@ -127,7 +151,7 @@ export const CommanderSurface = ({
         >
           {commands.map((command, index) => (
             <button
-              autoFocus={index === 0}
+              autoFocus={index === firstEnabled}
               role="menuitem"
               key={command.id}
               title={command.label}

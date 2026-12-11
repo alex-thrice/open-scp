@@ -25,5 +25,14 @@
       "@shared/*": ["./src/shared/*"]
     }
   },
-  "include": ["src/renderer/**/*.ts", "src/renderer/**/*.tsx", "src/shared/**/*.ts"]
+  "include": [
+    "src/renderer/**/*.ts",
+    "src/renderer/**/*.tsx",
+    "src/shared/**/*.ts",
+    "src/web/**/*.ts",
+    "src/web/**/*.tsx",
+    "src/admin-ui/*.ts",
+    "src/admin-ui/**/*.tsx",
+    "src/admin-ui/client/**/*.ts"
+  ]
 }

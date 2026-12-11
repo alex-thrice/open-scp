@@ -1,0 +1,14 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: openscp-admin
+spec:
+  jobLabel: app.kubernetes.io/part-of
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: openscp-admin
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 5s

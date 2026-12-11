@@ -1,0 +1,238 @@
+name: openscp-enterprise-demo
+
+# These credentials are public defaults for a loopback-only demo.
+x-demo-admin-build: &admin-build
+  image: ${OPENSCP_DEMO_ADMIN_IMAGE:-openscp-demo-admin:local}
+  pull_policy: build
+  build:
+    context: .
+    dockerfile: Dockerfile.admin-api
+x-demo-web-origin: &web-origin https://openscp.localhost:${DEMO_PORT:-8787}
+x-demo-admin-origin: &admin-origin https://admin.localhost:${DEMO_PORT:-8787}
+x-demo-issuer: &issuer https://openscp.localhost:${DEMO_PORT:-8787}/realms/openscp-demo
+x-demo-vault: &vault '{"demo":"cq8zMHtFm3DZ7JMO4bfqeRT4f1n-Cep3lDWp_uvrsvc"}'
+x-demo-service-token: &service-token cuaQmD6fDNQSMIABb_e3Jm4y_25BheK7XPu5dJBAFa8
+x-demo-check-token: &check-token oAggmkyPr-ofsC7nZr7LeJCzkWm8Nuq0bhc1VSkUJCM
+x-demo-gateway-image: &gateway-image
+  image: openscp-demo-gateway:local
+  pull_policy: build
+  build:
+    context: ./deploy/demo
+    dockerfile: Dockerfile.gateway
+
+services:
+  pg:
+    image: docker.io/library/postgres:${POSTGRES_VERSION:-17.12-alpine}
+    environment:
+      POSTGRES_DB: openscp_admin
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: openscp-demo-postgres
+    networks: [admin-db]
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  kk:
+    image: docker.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.8.2}
+    command: ['start-dev', '--import-realm']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: demo-keycloak-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: openscp-demo-keycloak
+      KC_HOSTNAME: *web-origin
+      KC_PROXY_HEADERS: xforwarded
+      DEMO_PUBLIC_ORIGIN: *web-origin
+      DEMO_ADMIN_ORIGIN: *admin-origin
+    networks: [services]
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./deploy/demo/openscp-demo-realm.json:/opt/keycloak/data/import/openscp-demo-realm.json:ro
+
+  sftp:
+    build: ./deploy/demo/sftp
+    networks: [files]
+    volumes:
+      - sftp_data:/var/lib/demo-sftp
+      - sftp_public:/run/demo-sftp-public
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/demo-sftp-health']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  tls-init:
+    <<: *gateway-image
+    entrypoint: ['/usr/local/bin/generate-demo-tls']
+    command: []
+    network_mode: none
+    volumes:
+      - gateway_tls:/demo-tls
+      - gateway_ca:/demo-ca
+
+  gateway:
+    <<: *gateway-image
+    environment:
+      DEMO_PORT: ${DEMO_PORT:-8787}
+    ports:
+      - '127.0.0.1:${DEMO_PORT:-8787}:${DEMO_PORT:-8787}'
+    networks:
+      edge:
+      services:
+        aliases:
+          [openscp.localhost, admin.localhost, api.openscp.localhost, check.openscp.localhost]
+    volumes:
+      - gateway_tls:/demo-tls:ro
+      - gateway_ca:/demo-ca:ro
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+      kk:
+        condition: service_started
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/demo-gateway-ready']
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 45s
+
+  admin-seed:
+    <<: *admin-build
+    entrypoint: ['/bin/sh', '-ec']
+    command: ['node out/admin-api/index.mjs migrate && node /app/demo-seed.mjs']
+    environment:
+      OPENSCP_ADMIN_MIGRATION_DATABASE_URL: postgresql://postgres:openscp-demo-postgres@pg:5432/openscp_admin
+      OPENSCP_ADMIN_ISSUER: *issuer
+      OPENSCP_ADMIN_SECRET_KEY_ID: demo
+      OPENSCP_ADMIN_SECRET_KEYS: *vault
+      DEMO_POSTGRES_RUNTIME_PASSWORD: openscp-demo-runtime
+    networks: [admin-db]
+    volumes:
+      - ./deploy/demo/seed.mjs:/app/demo-seed.mjs:ro
+      - sftp_public:/run/demo-sftp-public:ro
+    depends_on:
+      pg:
+        condition: service_healthy
+      sftp:
+        condition: service_healthy
+
+  admin:
+    <<: *admin-build
+    environment:
+      NODE_EXTRA_CA_CERTS: /demo-ca/ca.crt
+      OPENSCP_LOG_LEVEL: ${OPENSCP_LOG_LEVEL:-info}
+      OPENSCP_ADMIN_DATABASE_URL: postgresql://openscp_demo_runtime:openscp-demo-runtime@pg:5432/openscp_admin
+      OPENSCP_ADMIN_ISSUER: *issuer
+      OPENSCP_ADMIN_UI_CLIENT_ID: openscp-admin-ui
+      OPENSCP_ADMIN_DIRECTORY_CLIENT_ID: openscp-directory-service
+      OPENSCP_ADMIN_DIRECTORY_CLIENT_SECRET: openscp-demo-directory-secret
+      OPENSCP_ADMIN_SECRET_KEY_ID: demo
+      OPENSCP_ADMIN_SECRET_KEYS: *vault
+      OPENSCP_ADMIN_CHECK_URL: https://check.openscp.localhost:9443/internal/v1/catalog/check
+      OPENSCP_ADMIN_CHECK_SERVICE_TOKEN: *check-token
+      OPENSCP_ADMIN_SERVICE_TOKEN: *service-token
+      OPENSCP_ADMIN_WEB_CLIENT_IDS: openscp-web
+      OPENSCP_ADMIN_METRICS_PORT: '9464'
+    networks: [admin-db, services]
+    volumes:
+      - gateway_ca:/demo-ca:ro
+    depends_on:
+      admin-seed:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  web:
+    image: ${OPENSCP_DEMO_WEB_IMAGE:-openscp-demo-web:local}
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    environment:
+      NODE_EXTRA_CA_CERTS: /demo-ca/ca.crt
+      OPENSCP_LOG_LEVEL: ${OPENSCP_LOG_LEVEL:-info}
+      OPENSCP_AUTH_PROVIDER: keycloak
+      OPENSCP_AUTH_ISSUER: *issuer
+      OPENSCP_AUTH_CLIENT_ID: openscp-web
+      OPENSCP_AUTH_CLIENT_SECRET: openscp-demo-web-secret
+      OPENSCP_PUBLIC_URL: *web-origin
+      OPENSCP_WEB_STORAGE_SECRET: spR-NFK5K_TaeTAG4DHmWJHCkK4JJZ8DpVsMcm3jlvk
+      OPENSCP_ADMIN_URL: https://api.openscp.localhost:9443
+      OPENSCP_ADMIN_SERVICE_TOKEN: *service-token
+      OPENSCP_ADMIN_CHECK_SERVICE_TOKEN: *check-token
+    networks: [services, files]
+    volumes:
+      - gateway_ca:/demo-ca:ro
+    depends_on:
+      admin:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "const socket = require('node:net').connect(8080, '127.0.0.1'); socket.once('connect', () => socket.end()); socket.once('error', () => process.exit(1));",
+        ]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  admin-ui:
+    image: ${OPENSCP_DEMO_ADMIN_UI_IMAGE:-openscp-demo-admin-ui:local}
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile.admin-ui
+    environment:
+      NODE_EXTRA_CA_CERTS: /demo-ca/ca.crt
+      OPENSCP_LOG_LEVEL: ${OPENSCP_LOG_LEVEL:-info}
+      OPENSCP_ADMIN_ISSUER: *issuer
+      OPENSCP_ADMIN_UI_PUBLIC_URL: *admin-origin
+      OPENSCP_ADMIN_UI_CLIENT_ID: openscp-admin-ui
+      OPENSCP_ADMIN_UI_CLIENT_SECRET: openscp-demo-admin-secret
+      OPENSCP_ADMIN_API_URL: http://admin:8080
+      OPENSCP_ADMIN_METRICS_PORT: '9464'
+    networks: [services]
+    volumes:
+      - gateway_ca:/demo-ca:ro
+    depends_on:
+      admin:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+networks:
+  edge:
+  services:
+    internal: true
+  admin-db:
+    internal: true
+  files:
+    internal: true
+
+volumes:
+  pg_data:
+  keycloak_data:
+  sftp_data:
+  sftp_public:
+  gateway_tls:
+  gateway_ca:

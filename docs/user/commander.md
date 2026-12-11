@@ -153,3 +153,6 @@ Settings controls light/dark/system themes, list density, dotfile visibility and
 language. Changes persist between launches; language also updates native menus.
 Window position, size and maximized/full-screen state are restored. If a saved
 monitor is missing, the window is moved to an available screen.
+
+Under **Settings → Transfers**, **Defaults** restores 64 concurrent SFTP blocks
+for uploads and 32 for downloads. Changes apply when the next file starts transferring.

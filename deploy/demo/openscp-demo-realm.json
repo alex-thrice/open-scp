@@ -1,0 +1,157 @@
+{
+  "realm": "openscp-demo",
+  "displayName": "OpenSCP Demo",
+  "enabled": true,
+  "sslRequired": "all",
+  "defaultSignatureAlgorithm": "RS256",
+  "registrationAllowed": false,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "groups": [
+    {
+      "id": "6da07d6c-152c-4fde-a17c-405c339c7ec3",
+      "name": "demo-users"
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "openscp-web",
+      "name": "OpenSCP Web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "openscp-demo-web-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["${DEMO_PUBLIC_ORIGIN}/auth/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${DEMO_PUBLIC_ORIGIN}/auth/signed-out"
+      },
+      "protocolMappers": [
+        {
+          "name": "OpenSCP Admin API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "openscp-admin-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "openscp-admin-api",
+      "name": "OpenSCP Admin API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "openscp-admin-ui",
+      "name": "OpenSCP Admin UI",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "openscp-demo-admin-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["${DEMO_ADMIN_ORIGIN}/auth/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${DEMO_ADMIN_ORIGIN}/auth/signed-out"
+      },
+      "protocolMappers": [
+        {
+          "name": "OpenSCP Admin API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "openscp-admin-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "openscp-directory-service",
+      "name": "OpenSCP Demo Directory",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "openscp-demo-directory-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": ["roles", "kc-admin-api"]
+    }
+  ],
+  "users": [
+    {
+      "id": "6da07d6c-152c-4fde-a17c-405c339c7ec1",
+      "username": "demo-admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Алексей",
+      "lastName": "Администратор",
+      "email": "demo-admin@example.test",
+      "credentials": [{ "type": "password", "value": "demo-admin", "temporary": false }],
+      "clientRoles": {
+        "openscp-admin-api": ["catalog-admin", "catalog-checker", "access-admin", "audit-reader"]
+      }
+    },
+    {
+      "id": "6da07d6c-152c-4fde-a17c-405c339c7ec2",
+      "username": "demo-user",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Анна",
+      "lastName": "Пользователь",
+      "email": "demo-user@example.test",
+      "groups": ["/demo-users"],
+      "credentials": [{ "type": "password", "value": "demo-user", "temporary": false }]
+    },
+    {
+      "username": "service-account-openscp-directory-service",
+      "enabled": true,
+      "serviceAccountClientId": "openscp-directory-service",
+      "clientRoles": {
+        "realm-management": ["view-users"]
+      }
+    }
+  ],
+  "roles": {
+    "client": {
+      "openscp-admin-api": [
+        { "name": "catalog-admin" },
+        { "name": "catalog-checker" },
+        { "name": "access-admin" },
+        { "name": "audit-reader" }
+      ]
+    }
+  },
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "openscp-directory-service",
+        "roles": ["view-users"]
+      }
+    ]
+  }
+}

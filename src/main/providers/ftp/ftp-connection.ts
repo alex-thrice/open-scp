@@ -36,6 +36,7 @@ export class FtpConnection {
         allowSeparateTransferHost: false,
         maxListingBytes: 40 * 1024 * 1024,
       }),
+    private readonly resolveHost?: (host: string) => Promise<string>,
   ) {}
 
   public connect(): Promise<void> {
@@ -56,6 +57,9 @@ export class FtpConnection {
     try {
       this.stage = 'resolving-credentials';
       const credentials = await this.getCredentials();
+      const address = this.resolveHost
+        ? await this.resolveHost(this.profile.host)
+        : this.profile.host;
       if (generation !== this.generation)
         throw new ApplicationError(applicationErrorCodes.providerCancelled);
       if (
@@ -67,7 +71,7 @@ export class FtpConnection {
       client = this.createClient(this.profile.timeout ?? 20000);
       this.clientInstance = client;
       this.stage = 'connecting';
-      await client.connect(this.profile.host, this.profile.port);
+      await client.connect(address, this.profile.port);
       if (generation !== this.generation)
         throw new ApplicationError(applicationErrorCodes.providerCancelled);
       this.stage = 'authenticating';

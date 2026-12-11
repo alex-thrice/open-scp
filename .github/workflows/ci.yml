@@ -5,6 +5,11 @@ on:
     branches:
       - '**'
   workflow_dispatch:
+    inputs:
+      publish_web_test:
+        description: Publish the tested Web image to Docker Hub
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -56,3 +61,105 @@ jobs:
           name: ui-failure-${{ matrix.os }}
           path: test-results/
           retention-days: 7
+
+  web-image:
+    name: Build and verify Web Docker image
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build OpenSCP Web image
+        run: docker build --platform linux/amd64 --file Dockerfile.web --tag openscp-web:ci .
+      - name: Verify the gateway and Web assets
+        shell: bash
+        run: |
+          container=$(docker run --detach --publish 127.0.0.1::8080 openscp-web:ci)
+          cleanup() {
+            local status=$?
+            if (( status != 0 )); then
+              docker logs "$container" >&2 || true
+            fi
+            docker rm --force "$container" >/dev/null
+          }
+          trap cleanup EXIT
+
+          origin="http://$(docker port "$container" 8080/tcp)"
+          html=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 10 "$origin/")
+          grep -Fq '<title>OpenSCP</title>' <<< "$html"
+          asset=$(sed -nE 's#.*src="(/assets/[^"]+\.js)".*#\1#p' <<< "$html")
+          test -n "$asset"
+          curl -fsS --max-time 10 "$origin$asset" >/dev/null
+      - name: Save tested Web image
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_web_test && github.ref == 'refs/heads/codex/web-docker'
+        shell: bash
+        run: docker save openscp-web:ci | gzip > "$RUNNER_TEMP/openscp-web-ci.tar.gz"
+      - name: Upload tested Web image
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_web_test && github.ref == 'refs/heads/codex/web-docker'
+        uses: actions/upload-artifact@v4
+        with:
+          name: openscp-web-test-image
+          path: ${{ runner.temp }}/openscp-web-ci.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  admin-images:
+    name: Build and verify ${{ matrix.component }} Docker image
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: Admin API
+            dockerfile: Dockerfile.admin-api
+            image: openscp-admin:ci
+            server_entrypoint: out/admin-api/index.mjs
+          - component: Admin UI
+            dockerfile: Dockerfile.admin-ui
+            image: openscp-admin-ui:ci
+            server_entrypoint: out/admin-ui-server/index.mjs
+    env:
+      DOCKERFILE: ${{ matrix.dockerfile }}
+      IMAGE_TAG: ${{ matrix.image }}
+      SERVER_ENTRYPOINT: ${{ matrix.server_entrypoint }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the Admin image
+        run: docker build --platform linux/amd64 --file "$DOCKERFILE" --tag "$IMAGE_TAG" .
+      - name: Check platform and server entrypoint
+        shell: bash
+        run: |
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE_TAG")" = linux/amd64
+          docker run --rm --network none --entrypoint node "$IMAGE_TAG" --check "$SERVER_ENTRYPOINT"
+
+  publish-web-test:
+    name: Publish Web test image to Docker Hub
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_web_test && github.ref == 'refs/heads/codex/web-docker'
+    needs: [verify, web-image]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: openscp-web-test-image
+          path: ${{ runner.temp }}
+      - name: Push the tested image
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          : "${DOCKERHUB_USERNAME:?Set the DOCKERHUB_USERNAME repository variable}"
+          : "${DOCKERHUB_TOKEN:?Set the DOCKERHUB_TOKEN repository secret}"
+          image="docker.io/$DOCKERHUB_USERNAME/openscp-web:test-${GITHUB_SHA:0:12}"
+          docker load --input "$RUNNER_TEMP/openscp-web-ci.tar.gz"
+          docker tag openscp-web:ci "$image"
+
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          docker push "$image"
+          docker buildx imagetools inspect "$image"
+          printf 'Published image %s\n' "$image" >> "$GITHUB_STEP_SUMMARY"
