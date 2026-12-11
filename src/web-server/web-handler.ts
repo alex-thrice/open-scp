@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname } from 'node:path';
+import { applicationErrorCodes, getSafeApplicationError } from '@shared/errors/application-error';
 import { stripPathBase } from '@shared/path-base';
 import type { EnterpriseAdmin } from './enterprise-admin';
 import type { CorporateFileAuditor } from './file-audit';
@@ -12,6 +13,7 @@ import {
   handleCatalogCheck,
   handleEnterprise,
 } from './enterprise-handler';
+import { GuestSessions } from './guest-sessions';
 import { handleRemote, isBrowserDownload } from './remote';
 import type { WebAuthentication } from './web-authentication';
 
@@ -38,6 +40,19 @@ const sessionVersion = (request: IncomingMessage) => {
 const authenticationRequired = (response: ServerResponse) =>
   response.writeHead(401, { 'Cache-Control': 'no-store', 'X-OpenSCP-Auth-Required': '1' }).end();
 
+const rejectGuestRequest = (request: IncomingMessage, response: ServerResponse, busy: boolean) => {
+  const { messageKey } = getSafeApplicationError(
+    busy ? applicationErrorCodes.providerRateLimited : applicationErrorCodes.providerNotConnected,
+  );
+  response
+    .writeHead(busy ? 429 : 401, {
+      'Cache-Control': 'no-store',
+      'Content-Type': 'application/json; charset=utf-8',
+    })
+    .end(JSON.stringify({ error: busy ? 'busy' : 'session_expired', messageKey }));
+  request.resume();
+};
+
 export interface ProtectedWeb {
   publicUrl: string;
   authentication: WebAuthentication;
@@ -47,8 +62,14 @@ export interface ProtectedWeb {
   catalogCheckServiceToken?: string;
 }
 
-export const createWebHandler = (protectedWeb?: ProtectedWeb, pathBase = '') => {
-  const externalUrl = protectedWeb && new URL(protectedWeb.publicUrl);
+export const createWebHandler = (
+  protectedWeb?: ProtectedWeb,
+  pathBase = '',
+  guestPublicUrl?: string,
+) => {
+  const publicUrl = protectedWeb?.publicUrl ?? guestPublicUrl;
+  const externalUrl = publicUrl ? new URL(publicUrl) : undefined;
+  const guests = !protectedWeb && guestPublicUrl ? new GuestSessions() : undefined;
 
   return async (request: IncomingMessage, response: ServerResponse) => {
     const host = request.headers.host ?? '';
@@ -143,6 +164,26 @@ export const createWebHandler = (protectedWeb?: ProtectedWeb, pathBase = '') => 
           return;
         }
 
+        if (guests) {
+          const startsConnection =
+            request.method === 'POST' &&
+            /^\/api\/(?:remote|sftp)\/(?:connect|fingerprint)$/u.test(pathname);
+          const visitor = startsConnection
+            ? guests.ensure(request, response)
+            : guests.read(request);
+          const release = visitor && guests.acquire(visitor);
+          if (!visitor || !release) {
+            rejectGuestRequest(request, response, startsConnection || visitor !== undefined);
+            return;
+          }
+          try {
+            await handleRemote(request, response, url, visitor);
+          } finally {
+            release();
+          }
+          return;
+        }
+
         const version = sessionVersion(request);
         const owner =
           protectedWeb && (nativeDownload || version !== undefined)
@@ -196,9 +237,10 @@ export const createWebHandler = (protectedWeb?: ProtectedWeb, pathBase = '') => 
         return;
       }
       const content = await readFile(new URL(path.slice(1), root));
+      if (path === '/index.html' && request.method === 'GET') guests?.ensure(request, response);
       response.writeHead(200, {
         'Content-Type': type,
-        'Cache-Control': protectedWeb && path === '/index.html' ? 'no-store' : 'no-cache',
+        'Cache-Control': externalUrl && path === '/index.html' ? 'no-store' : 'no-cache',
       });
       if (path === '/index.html') {
         const html = content.toString('utf8');

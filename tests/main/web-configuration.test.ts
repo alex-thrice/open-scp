@@ -16,6 +16,14 @@ describe('Web configuration', () => {
     },
   );
 
+  it('uses the public URL for guest Web when no authentication is configured', () => {
+    expect(parseWebConfiguration({ OPENSCP_PUBLIC_URL: publicUrl })).toEqual({
+      mode: 'guest',
+      pathBase: '/web',
+      publicUrl: publicUrl + '/web',
+    });
+  });
+
   it('defaults to Keycloak and preserves the exact issuer for the public client', () => {
     expect(parseWebConfiguration({ ...auth, OPENSCP_PUBLIC_URL: publicUrl })).toEqual({
       mode: 'authenticated',
@@ -49,26 +57,32 @@ describe('Web configuration', () => {
     ['/', ''],
     ['/tools/files/', '/tools/files'],
   ])('normalizes the configured path base %s', (configuredPath, pathBase) => {
-    expect(
-      parseWebConfiguration({
-        ...auth,
-        OPENSCP_WEB_PATH_BASE: configuredPath,
-        OPENSCP_PUBLIC_URL: publicUrl + configuredPath,
-      }),
-    ).toMatchObject({ mode: 'authenticated', pathBase, publicUrl: publicUrl + pathBase });
+    const environment = {
+      OPENSCP_WEB_PATH_BASE: configuredPath,
+      OPENSCP_PUBLIC_URL: publicUrl + configuredPath,
+    };
+    const settings = { pathBase, publicUrl: publicUrl + pathBase };
+    expect(parseWebConfiguration(environment)).toEqual({ mode: 'guest', ...settings });
+    expect(parseWebConfiguration({ ...auth, ...environment })).toMatchObject({
+      mode: 'authenticated',
+      ...settings,
+    });
   });
 
-  it('rejects a public URL for a different path base', () => {
+  it.each([{}, auth])('rejects a public URL for a different path base with %o', (environment) => {
     expect(
-      parseWebConfiguration({ ...auth, OPENSCP_PUBLIC_URL: publicUrl + '/files' }),
+      parseWebConfiguration({ ...environment, OPENSCP_PUBLIC_URL: publicUrl + '/files' }),
     ).toMatchObject({ mode: 'invalid', message: expect.stringContaining('OPENSCP_PUBLIC_URL') });
   });
 
   it.each<{ environment: NodeJS.ProcessEnv; fields: string[] }>([
     { environment: { OPENSCP_ADMIN_URL: adminUrl }, fields: ['OPENSCP_ADMIN_URL'] },
-    { environment: { OPENSCP_PUBLIC_URL: publicUrl }, fields: ['OPENSCP_PUBLIC_URL'] },
     {
-      environment: { OPENSCP_AUTH_CLIENT_ID: 'web' },
+      environment: { OPENSCP_PUBLIC_URL: publicUrl, OPENSCP_ADMIN_URL: adminUrl },
+      fields: ['OPENSCP_ADMIN_URL'],
+    },
+    {
+      environment: { OPENSCP_PUBLIC_URL: publicUrl, OPENSCP_AUTH_CLIENT_ID: 'web' },
       fields: ['OPENSCP_AUTH_ISSUER'],
     },
     {
@@ -132,7 +146,11 @@ describe('Web configuration', () => {
     expect(result).not.toMatchObject({ message: expect.stringContaining(secret) });
   });
 
-  it.each(['OPENSCP_ADMIN_URL', 'OPENSCP_PUBLIC_URL'])('validates %s', (field) => {
+  it.each([
+    { field: 'OPENSCP_ADMIN_URL', environment: auth, scenario: 'enterprise' },
+    { field: 'OPENSCP_PUBLIC_URL', environment: auth, scenario: 'authenticated' },
+    { field: 'OPENSCP_PUBLIC_URL', environment: {}, scenario: 'guest' },
+  ])('validates $field in the $scenario configuration', ({ field, environment }) => {
     for (const value of [
       'http://example.test',
       'https:///example.test',
@@ -142,7 +160,7 @@ describe('Web configuration', () => {
       'https://example.test#',
       `https://user:${secret}@example.test`,
     ]) {
-      const result = parseWebConfiguration({ ...auth, [field]: value });
+      const result = parseWebConfiguration({ ...environment, [field]: value });
       expect(result).toMatchObject({ mode: 'invalid', message: expect.stringContaining(field) });
       expect(result).not.toMatchObject({ message: expect.stringContaining(secret) });
     }

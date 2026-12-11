@@ -112,6 +112,31 @@ describe('Web entry point', () => {
   const adminToken = 'T'.repeat(43);
   const protectedOrigin = 'https://web.example.test';
   const storageSecret = Buffer.alloc(32, 7).toString('base64url');
+
+  it('starts guest Web on its public origin without discovery or a storage secret', async () => {
+    const origin = 'https://guest.example.test:8443';
+    const host = new URL(origin).host;
+    vi.stubEnv('OPENSCP_PUBLIC_URL', origin + '/web/');
+    vi.stubEnv('OPENSCP_WEB_HOST', '0.0.0.0');
+    const listenSpy = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (
+      this: Server,
+    ) {
+      return listen.call(this, { host: '127.0.0.1', port: 0 });
+    });
+
+    await import('../../src/web-server/index');
+    const context = listenSpy.mock.contexts[0];
+    if (context instanceof Server) server = context;
+    expect(listenSpy).toHaveBeenCalledExactlyOnceWith(8080, '0.0.0.0');
+    if (!server) throw new Error('Web server did not start listening');
+    if (!server.listening) await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+    await expect(status(port, '/web', host, origin)).resolves.toBe(308);
+    await expect(status(port, '/web', `127.0.0.1:${port}`, origin)).resolves.toBe(403);
+    expect(discover).not.toHaveBeenCalled();
+    expect(logging.write).toHaveBeenCalledExactlyOnceWith('info', 'startup.ready');
+  });
+
   it('starts the Keycloak-only mode after discovery and protects the gateway', async () => {
     for (const [field, value] of Object.entries({
       ...auth,
@@ -168,6 +193,10 @@ describe('Web entry point', () => {
 
   it.each<{ environment: NodeJS.ProcessEnv; reason: string }>([
     { environment: auth, reason: 'OPENSCP_PUBLIC_URL' },
+    {
+      environment: { OPENSCP_PUBLIC_URL: 'http://web.example.test' },
+      reason: 'OPENSCP_PUBLIC_URL',
+    },
     { environment: { OPENSCP_WEB_PATH_BASE: 'web' }, reason: 'OPENSCP_WEB_PATH_BASE' },
     {
       environment: { ...auth, OPENSCP_PUBLIC_URL: protectedOrigin },

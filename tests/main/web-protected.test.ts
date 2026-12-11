@@ -43,7 +43,7 @@ afterEach(async () => {
   await Promise.all(open.splice(0).map((close) => close()));
 });
 
-const fixture = async (pathBase = '') => {
+const fixture = async (pathBase = '', mode: 'keycloak' | 'guest' = 'keycloak') => {
   let now = Date.now();
   const provider: AuthenticationProvider = {
     authorizationUrl: async (callback, challenge) => {
@@ -70,7 +70,11 @@ const fixture = async (pathBase = '') => {
     () => now,
     createStorageProvisioning(master),
   );
-  const server = createServer(createWebHandler({ publicUrl, authentication }, pathBase));
+  const server = createServer(
+    mode === 'guest'
+      ? createWebHandler(undefined, pathBase, publicUrl)
+      : createWebHandler({ publicUrl, authentication }, pathBase),
+  );
   server.listen(0, '127.0.0.1');
   open.push(() => new Promise((resolve) => server.close(() => resolve())));
   await once(server, 'listening');
@@ -140,6 +144,68 @@ const fixture = async (pathBase = '') => {
   };
   return { call, signIn, elapse: (milliseconds: number) => (now += milliseconds) };
 };
+
+describe('Public Web gateway without a login', () => {
+  it('serves the page and keeps remote requests in the visitor’s own session', async () => {
+    const { call } = await fixture('/web', 'guest');
+    const first = await call('/web/');
+    const second = await call('/web/');
+    expect(first.status).toBe(200);
+    expect(first.body).toContain('<meta name="openscp-path-base" content="/web">');
+    expect(first.body).not.toContain('name="openscp-mode"');
+    expect(first.cookies[0]).toMatch(/^__Host-openscp-guest=/u);
+    expect(first.cookies[0]).toMatch(/; Secure; HttpOnly; SameSite=Lax/u);
+    const firstCookie = first.cookies[0]?.split(';')[0] ?? '';
+    const secondCookie = second.cookies[0]?.split(';')[0] ?? '';
+    expect(secondCookie).not.toBe(firstCookie);
+
+    const headers = { 'X-OpenSCP': '1', Origin: origin };
+    const list = '/web/api/remote/list';
+    const missing = await call(list, headers, 'POST');
+    expect(missing).toMatchObject({ status: 401, authRequired: undefined });
+    expect(JSON.parse(missing.body)).toMatchObject({ error: 'session_expired' });
+    expect(
+      await call(
+        list,
+        { ...headers, Cookie: firstCookie, Origin: 'https://other.example.test' },
+        'POST',
+      ),
+    ).toMatchObject({ status: 403 });
+    expect(
+      await call(list, { ...headers, Cookie: firstCookie, Host: 'localhost' }, 'POST'),
+    ).toMatchObject({
+      status: 403,
+    });
+    expect(remote).not.toHaveBeenCalled();
+
+    expect(await call(list, { ...headers, Cookie: firstCookie }, 'POST')).toMatchObject({
+      status: 204,
+    });
+    expect(await call(list, { ...headers, Cookie: secondCookie }, 'POST')).toMatchObject({
+      status: 204,
+    });
+    expect(
+      await call('/web/api/remote/file', { Cookie: firstCookie, 'Sec-Fetch-Site': 'same-origin' }),
+    ).toMatchObject({ status: 204 });
+    expect(remote.mock.calls[0]?.[3]).toMatchObject({ publicGuest: true });
+    expect(remote.mock.calls[0]?.[3]).not.toBe(remote.mock.calls[1]?.[3]);
+    expect(remote.mock.calls[0]?.[3]).toBe(remote.mock.calls[2]?.[3]);
+    expect(await call('/web/auth/login')).toMatchObject({ status: 404 });
+    expect(await call('/web/api/web/enterprise/catalog', headers)).toMatchObject({ status: 404 });
+  });
+
+  it('starts a new remote connection after a visitor cookie expires', async () => {
+    const { call } = await fixture('/web', 'guest');
+    const response = await call(
+      '/web/api/remote/connect',
+      { 'X-OpenSCP': '1', Origin: origin, Cookie: '__Host-openscp-guest=unknown' },
+      'POST',
+    );
+    expect(response.status).toBe(204);
+    expect(response.cookies[0]).toMatch(/^__Host-openscp-guest=/u);
+    expect(remote.mock.calls[0]?.[3]).toMatchObject({ publicGuest: true });
+  });
+});
 
 describe('Protected Web gateway', () => {
   it('keeps requests and auth redirects within a nested base path', async () => {

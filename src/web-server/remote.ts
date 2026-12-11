@@ -45,12 +45,14 @@ const copySchema = renameSchema.extend({
 
 export interface RemoteOwner {
   readonly signal: AbortSignal;
+  readonly publicGuest?: true;
 }
 
 interface Session {
   id: string;
   owner: RemoteOwner | undefined;
   provider: RemoteProvider;
+  releaseGuestConnection?: () => void;
   corporateBucket?: string;
   lease?: CorporateSessionLease;
   fileAuditor?: CorporateFileAuditor;
@@ -66,6 +68,26 @@ interface Session {
 const sessions = new Map<string, Session>();
 const ownerSessions = new WeakMap<RemoteOwner, Set<Session>>();
 const idleTimeout = 15 * 60 * 1000;
+const maxGuestConnectionsPerOwner = 4;
+const maxGuestConnections = 64;
+
+// Резерв действует с начала подключения до завершения отключения провайдера.
+const guestConnections = new Set<symbol>();
+const guestConnectionsByOwner = new WeakMap<RemoteOwner, Set<symbol>>();
+
+const reserveGuestConnection = (owner: RemoteOwner) => {
+  const owned = guestConnectionsByOwner.get(owner) ?? new Set<symbol>();
+  if (owned.size >= maxGuestConnectionsPerOwner || guestConnections.size >= maxGuestConnections)
+    throw new ApplicationError(codes.providerRateLimited);
+  const reservation = Symbol();
+  owned.add(reservation);
+  guestConnections.add(reservation);
+  guestConnectionsByOwner.set(owner, owned);
+  return () => {
+    owned.delete(reservation);
+    guestConnections.delete(reservation);
+  };
+};
 
 // Штатная загрузка браузера не позволяет добавить заголовок с идентификатором сессии.
 const downloads = new Map<string, { sessionId: string; path: ProviderPath; expires: number }>();
@@ -74,7 +96,11 @@ export const isBrowserDownload = (request: IncomingMessage, url: URL) =>
 
 const closeSessionProvider = async (session: Session) => {
   clearTimeout(session.closeDeadline);
-  await closeProvider(session.provider);
+  try {
+    await closeProvider(session.provider);
+  } finally {
+    session.releaseGuestConnection?.();
+  }
 };
 
 const disconnect = (session: Session, reason: SessionCloseReason = 'closed') => {
@@ -196,12 +222,15 @@ const connect = async (
   corporate?: { id: string; tracking?: CorporateTracking },
 ) => {
   signal.throwIfAborted();
-  const { provider, path } = create();
-  const cancel = () => void provider.disconnect().catch(() => undefined);
+  const releaseGuestConnection = owner?.publicGuest ? reserveGuestConnection(owner) : undefined;
+  let provider: RemoteProvider | undefined;
   let session: Session | undefined;
   let registered = false;
-  signal.addEventListener('abort', cancel, { once: true });
+  const cancel = () => void provider?.disconnect().catch(() => undefined);
   try {
+    const created = create();
+    provider = created.provider;
+    signal.addEventListener('abort', cancel, { once: true });
     await provider.connect({ signal });
     signal.throwIfAborted();
     const endpoint = corporate ? 'enterprise:' + corporate.id : remoteEndpoint(provider);
@@ -212,6 +241,7 @@ const connect = async (
       id: sessionId,
       owner,
       provider,
+      ...(releaseGuestConnection && { releaseGuestConnection }),
       ...(corporateBucket && { corporateBucket }),
       active: new Set(),
       transfers: new Set(),
@@ -251,7 +281,7 @@ const connect = async (
     registered = true;
     reply(response, {
       sessionId,
-      path,
+      path: created.path,
       endpoint,
       kind: provider.kind,
       capabilities: { ...provider.capabilities, overwrite: provider.kind !== 'ftp' },
@@ -261,11 +291,12 @@ const connect = async (
     else {
       session?.lease?.stop(signal.aborted ? 'closed' : 'lost');
       session?.stopAuditing?.();
-      await closeProvider(provider).catch(() => undefined);
+      if (provider) await closeProvider(provider).catch(() => undefined);
     }
     throw error;
   } finally {
     signal.removeEventListener('abort', cancel);
+    if (!registered) releaseGuestConnection?.();
   }
 };
 

@@ -77,23 +77,33 @@ vi.mock('../../src/web-server/transfers', async (importOriginal) => {
   };
 });
 
-type Client = 'alpha' | 'beta' | 'guest';
+type Client = 'alpha' | 'beta' | 'guest' | `public-${number}`;
 type Api = 'remote' | 'sftp';
 
 const fixture = async () => {
   const alpha = new AbortController();
   const beta = new AbortController();
-  const owners: Record<Client, RemoteOwner | undefined> = {
-    alpha: { signal: alpha.signal },
-    beta: { signal: beta.signal },
-    guest: undefined,
+  const controllers = new Set([alpha, beta]);
+  const owners = new Map<string, RemoteOwner>([
+    ['alpha', { signal: alpha.signal }],
+    ['beta', { signal: beta.signal }],
+  ]);
+  const owner = (client: string) => {
+    let current = owners.get(client);
+    if (!current && client.startsWith('public-')) {
+      const controller = new AbortController();
+      controllers.add(controller);
+      current = { signal: controller.signal, publicGuest: true };
+      owners.set(client, current);
+    }
+    return current;
   };
   const existing: [Client, string][] = [];
   const server = createServer((incoming, response) => {
     const url = new URL(incoming.url ?? '/', 'http://localhost');
     // Тестовая граница заменяет проверку сессии входа в основном HTTP-сервере.
-    const client = url.searchParams.get('fixture-owner') as Client;
-    return void handleRemote(incoming, response, url, owners[client]);
+    const client = url.searchParams.get('fixture-owner') ?? '';
+    return void handleRemote(incoming, response, url, owner(client));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -129,8 +139,7 @@ const fixture = async () => {
     return ((await response.json()) as { ticket: string }).ticket;
   };
   const close = async () => {
-    alpha.abort();
-    beta.abort();
+    for (const controller of controllers) controller.abort();
     for (const [client, sessionId] of existing) {
       if (client === 'guest')
         await (await request(client, 'disconnect', { sessionId, body: {} })).text();
@@ -153,6 +162,66 @@ describe('Web remote session ownership', () => {
   });
 
   afterEach(async () => server.close());
+
+  it('counts connecting and open sessions against the same public visitor limit', async () => {
+    const client = 'public-0';
+    await Promise.all(Array.from({ length: 3 }, () => server.login(client)));
+    let finishConnect: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      finishConnect = resolve;
+    });
+    mock.connect.mockImplementationOnce(async () => {
+      await gate;
+      throw new ApplicationError(applicationErrorCodes.connectionFailed);
+    });
+    const pending = server.request(client, 'connect', { body: {} });
+    try {
+      await vi.waitFor(() => expect(mock.connect).toHaveBeenCalledTimes(4));
+      const rejected = await server.request(client, 'connect', { api: 'sftp', body: {} });
+      expect(rejected.status).toBe(429);
+      expect(await rejected.json()).toMatchObject({ error: 'busy' });
+      expect(mock.policy.mock.calls).toEqual([[true], [true], [true], [true]]);
+      await server.login('public-1');
+    } finally {
+      finishConnect?.();
+      expect((await pending).status).toBe(502);
+    }
+    await server.login(client);
+  });
+
+  it('shares a connection limit across public visitors until a provider closes', async () => {
+    const first = await server.login('public-0');
+    await Promise.all(
+      Array.from({ length: 63 }, (_, index) => server.login(`public-${index + 1}`)),
+    );
+    const client = 'public-64';
+    const status = async () => {
+      const response = await server.request(client, 'connect', { body: {} });
+      await response.text();
+      return response.status;
+    };
+    expect(await status()).toBe(429);
+    await server.login('alpha');
+    await server.login('guest');
+    let finishClose: (() => void) | undefined;
+    mock.disconnect.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishClose = resolve;
+        }),
+    );
+    try {
+      const response = await server.request('public-0', 'disconnect', {
+        sessionId: first,
+        body: {},
+      });
+      expect(response.status).toBe(200);
+      expect(await status()).toBe(429);
+    } finally {
+      finishClose?.();
+    }
+    await server.login(client);
+  });
 
   it('rejects foreign session IDs on both prefixes and keeps the standalone scope separate', async () => {
     const alpha = await server.login('alpha');

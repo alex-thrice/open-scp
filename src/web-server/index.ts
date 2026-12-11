@@ -95,7 +95,11 @@ const start = async () => {
     }
   }
 
-  const handler = createWebHandler(protectedWeb, configuration.pathBase);
+  const handler = createWebHandler(
+    protectedWeb,
+    configuration.pathBase,
+    configuration.mode === 'guest' ? configuration.publicUrl : undefined,
+  );
   const server = createServer((request, response) => {
     logger.observe(request, response, configuration.pathBase);
     void handler(request, response).catch(() => {
