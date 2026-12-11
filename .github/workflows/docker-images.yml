@@ -119,7 +119,8 @@ jobs:
 
           export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d)
-          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          anonymous_config=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG" "$anonymous_config"' EXIT
           printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
 
           verify_config() {
@@ -139,7 +140,8 @@ jobs:
                 exit 1
               fi
               echo "Already published from the release commit: $image"
-            elif grep -Eiq 'not found|manifest unknown' "$DOCKER_CONFIG/inspect-error"; then
+            elif grep -Fxq "ERROR: $image: not found" "$DOCKER_CONFIG/inspect-error" ||
+              grep -Fiq 'manifest unknown' "$DOCKER_CONFIG/inspect-error"; then
               pending+=("$image")
             else
               cat "$DOCKER_CONFIG/inspect-error" >&2
@@ -151,11 +153,15 @@ jobs:
             docker push "$image"
           done
 
-          docker logout
           printf '### Published images\n\n' >> "$GITHUB_STEP_SUMMARY"
           for component in web admin admin-ui; do
             image="$IMAGE_NAMESPACE/openscp-$component:$VERSION"
             docker buildx imagetools inspect --format '{{json .Image}}' "$image" | verify_config
             digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image")
-            printf -- '- %s@%s\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+            access='public pull verified'
+            if ! DOCKER_CONFIG="$anonymous_config" docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
+              access='authenticated pull verified'
+              echo "::warning::Anonymous pull unavailable for $image"
+            fi
+            printf -- '- %s@%s (%s)\n' "$image" "$digest" "$access" | tee -a "$GITHUB_STEP_SUMMARY"
           done
