@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { z } from 'zod';
+import { Icon, type IconName } from '../renderer/src/components/Icon';
 import {
   adminIdentitySchema,
   adminPaths,
-  catalogSchema,
   configurationSchema,
   logoutSchema,
   sessionSchema,
@@ -14,17 +14,17 @@ import { AuditView } from './audit';
 import { AuditPolicyView } from './audit-policy';
 import { SessionsView } from './sessions';
 import { AccessView } from './access';
-import { CatalogView } from './catalog';
+import { CatalogWorkspace } from './catalog-workspace';
 import { DirectoryView } from './directory';
 import { call, RequestError } from './request';
 import './style.css';
 
 type Identity = z.infer<typeof adminIdentitySchema>;
-type Catalog = z.infer<typeof catalogSchema>;
 type Configuration = z.infer<typeof configurationSchema>;
-type LoadedPage = 'catalog' | 'configuration';
 type Page =
-  | LoadedPage
+  | 'catalog'
+  | 'credentials'
+  | 'configuration'
   | 'overview'
   | 'assignments'
   | 'directory'
@@ -40,8 +40,6 @@ type Access =
   | { kind: 'ready'; version: string; identity: Identity }
   | { kind: 'unavailable'; version?: string };
 
-type PageData = { page: 'catalog'; data: Catalog } | { page: 'configuration'; data: Configuration };
-
 const roleLabel: Record<AdminRole, string> = {
   'catalog-admin': 'Управление каталогом',
   'catalog-checker': 'Проверка подключений',
@@ -49,17 +47,25 @@ const roleLabel: Record<AdminRole, string> = {
   'audit-reader': 'Чтение аудита',
 };
 
-const sections: readonly { page: Page; label: string; role?: AdminRole }[] = [
-  { page: 'overview', label: 'Обзор доступа' },
-  { page: 'catalog', label: 'Каталог', role: 'catalog-admin' },
-  { page: 'assignments', label: 'Назначения', role: 'access-admin' },
-  { page: 'directory', label: 'Пользователи и группы', role: 'access-admin' },
-  { page: 'sessions', label: 'Сеансы', role: 'access-admin' },
-  { page: 'access-audit', label: 'Журнал доступа', role: 'audit-reader' },
-  { page: 'file-audit', label: 'Журнал файловых операций', role: 'audit-reader' },
-  { page: 'audit-policy', label: 'Настройка файлового аудита', role: 'access-admin' },
-  { page: 'configuration', label: 'Конфигурация', role: 'catalog-admin' },
-];
+const sections: Record<Page, { label: string; icon: IconName; roles?: readonly AdminRole[] }> = {
+  catalog: { label: 'Каталог и доступ', icon: 'Folder', roles: ['catalog-admin', 'access-admin'] },
+  directory: { label: 'Пользователи и группы', icon: 'ListChecks', roles: ['access-admin'] },
+  sessions: { label: 'Сеансы', icon: 'Monitor', roles: ['access-admin'] },
+  'access-audit': { label: 'Журнал доступа', icon: 'FileText', roles: ['audit-reader'] },
+  'file-audit': { label: 'Журнал файловых операций', icon: 'FileArchive', roles: ['audit-reader'] },
+  'audit-policy': {
+    label: 'Настройка файлового аудита',
+    icon: 'SlidersHorizontal',
+    roles: ['access-admin'],
+  },
+  credentials: { label: 'Учётные данные', icon: 'LockKeyhole', roles: ['catalog-admin'] },
+  assignments: { label: 'Назначения', icon: 'ListChecks', roles: ['access-admin'] },
+  overview: { label: 'Мой доступ', icon: 'ShieldCheck' },
+  configuration: { label: 'Конфигурация', icon: 'Settings', roles: ['catalog-admin'] },
+};
+
+const isVisible = (page: Page, roles: readonly AdminRole[]) =>
+  sections[page].roles?.some((role) => roles.includes(role)) ?? true;
 
 const initial = async (signal: AbortSignal): Promise<Access> => {
   let version: string | undefined;
@@ -76,63 +82,126 @@ const initial = async (signal: AbortSignal): Promise<Access> => {
   }
 };
 
-const loadPage = async (
-  page: LoadedPage,
-  version: string,
-  signal: AbortSignal,
-): Promise<PageData> => {
-  if (page === 'catalog') {
-    return { page, data: await call(adminPaths.catalog, catalogSchema, { version, signal }) };
-  }
-  return {
-    page,
-    data: await call(adminPaths.configuration, configurationSchema, { version, signal }),
-  };
-};
-
 function Brand() {
   return (
     <div className="brand">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-        <path d="M8 13h8m-3-3 3 3-3 3" />
-      </svg>
-      <span>OpenSCP Admin</span>
+      <span className="brand-icon">
+        <Icon name="FolderSync" />
+      </span>
+      <span>
+        OpenSCP <span className="brand-edition">Admin</span>
+      </span>
     </div>
   );
 }
 
-function App() {
+function SectionMenu({
+  label,
+  icon,
+  compact,
+  active,
+  children,
+}: {
+  label: string;
+  icon: IconName;
+  compact?: boolean;
+  active?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details
+      className="admin-menu"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && event.currentTarget.open) {
+          event.preventDefault();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }
+      }}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest('button')) {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }
+      }}
+    >
+      <summary aria-label={label} title={compact ? label : undefined} data-active={active}>
+        <Icon name={icon} />
+        {!compact && (
+          <>
+            {label}
+            <Icon name="ChevronDown" />
+          </>
+        )}
+      </summary>
+      <div className="admin-menu-items">{children}</div>
+    </details>
+  );
+}
+
+export function App() {
   const [access, setAccess] = useState<Access>({ kind: 'loading' });
   const [page, setPage] = useState<Page>('overview');
-  const [data, setData] = useState<PageData>();
+  const [configuration, setConfiguration] = useState<Configuration>();
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
-  const [catalogRevision, setCatalogRevision] = useState(0);
-  const refreshCatalog = useCallback(() => setCatalogRevision((value) => value + 1), []);
+  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => {
+    try {
+      const saved = localStorage.getItem('openscp-admin-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // Тема доступна и без локального хранилища.
+    }
+    return 'system';
+  });
+  const [systemDark, setSystemDark] = useState(
+    () => matchMedia('(prefers-color-scheme: dark)').matches,
+  );
+  const dark = theme === 'system' ? systemDark : theme === 'dark';
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const readyVersion = access.kind === 'ready' ? access.version : undefined;
   const endSession = useCallback(() => {
-    setData(undefined);
+    setConfiguration(undefined);
     setAccess({ kind: 'signed-out' });
   }, []);
 
   useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const update = () => setSystemDark(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  }, [dark]);
+
+  useEffect(() => {
     const controller = new AbortController();
     void initial(controller.signal).then((result) => {
-      if (!controller.signal.aborted) setAccess(result);
+      if (controller.signal.aborted) return;
+      setAccess(result);
+      if (result.kind === 'ready') {
+        setPage(isVisible('catalog', result.identity.roles) ? 'catalog' : 'overview');
+      }
     });
     return () => controller.abort();
   }, [reload]);
 
   useEffect(() => {
-    if ((page !== 'catalog' && page !== 'configuration') || !readyVersion) return;
+    if (page !== 'configuration' || !readyVersion) return;
     const controller = new AbortController();
-    void loadPage(page, readyVersion, controller.signal).then(
+    void call(adminPaths.configuration, configurationSchema, {
+      version: readyVersion,
+      signal: controller.signal,
+    }).then(
       (result) => {
         if (!controller.signal.aborted) {
-          setData(result);
+          setConfiguration(result);
           setLoadError('');
         }
       },
@@ -150,10 +219,10 @@ function App() {
       },
     );
     return () => controller.abort();
-  }, [catalogRevision, endSession, page, readyVersion, reload]);
+  }, [endSession, page, readyVersion, reload]);
 
   const recheck = () => {
-    setData(undefined);
+    setConfiguration(undefined);
     setLoadError('');
     setPage('overview');
     setAccess({ kind: 'loading' });
@@ -172,8 +241,7 @@ function App() {
       window.location.assign(target.href);
     } catch (failure) {
       if (failure instanceof RequestError && failure.status === 401) {
-        setData(undefined);
-        setAccess({ kind: 'signed-out' });
+        endSession();
       } else {
         setLogoutError(true);
       }
@@ -184,18 +252,94 @@ function App() {
 
   const version = 'version' in access ? access.version : undefined;
   const currentRoles = access.kind === 'ready' ? access.identity.roles : [];
-  const visible = sections.filter(({ role }) => !role || currentRoles.includes(role));
-  const title = sections.find((section) => section.page === page)?.label ?? '';
+  const ready = access.kind === 'ready' && !signingOut;
+  const canManage = currentRoles.includes('catalog-admin');
+  const canAssign = currentRoles.includes('access-admin');
+  const canCheck = currentRoles.includes('catalog-checker');
+  const auditPages: Page[] = ['access-audit', 'file-audit', 'audit-policy'];
+  const settingsPages: Page[] = ['credentials', 'assignments', 'overview', 'configuration'];
+  const navButtons = (items: Page[]) =>
+    items
+      .filter((item) => isVisible(item, currentRoles))
+      .map((item) => (
+        <button
+          key={item}
+          type="button"
+          aria-current={page === item ? 'page' : undefined}
+          onClick={() => {
+            if (page === item) return;
+            setLoadError('');
+            setPage(item);
+          }}
+        >
+          <Icon name={sections[item].icon} />
+          {sections[item].label}
+        </button>
+      ));
+
+  const toggleTheme = () => {
+    const next = dark ? 'light' : 'dark';
+    setTheme(next);
+    try {
+      localStorage.setItem('openscp-admin-theme', next);
+    } catch {
+      // Тема действует до закрытия страницы.
+    }
+  };
+  const themeLabel = dark ? 'Светлая тема' : 'Тёмная тема';
 
   return (
     <>
       <header className="top">
-        <Brand />
-        {version && (
-          <button className="secondary" disabled={signingOut} onClick={() => void signOut(version)}>
-            Выйти
-          </button>
+        {ready && (
+          <div className="admin-mobile-navigation">
+            <SectionMenu icon="PanelsTopLeft" label="Разделы" compact>
+              {navButtons(['catalog', 'directory', 'sessions', ...auditPages, ...settingsPages])}
+            </SectionMenu>
+          </div>
         )}
+        <Brand />
+        {ready && (
+          <nav className="admin-navigation" aria-label="Администрирование">
+            {navButtons(['catalog', 'directory', 'sessions'])}
+            {auditPages.some((item) => isVisible(item, currentRoles)) && (
+              <SectionMenu icon="FileText" label="Аудит" active={auditPages.includes(page)}>
+                {navButtons(auditPages)}
+              </SectionMenu>
+            )}
+          </nav>
+        )}
+        <div className="admin-header-actions">
+          {ready && (
+            <SectionMenu
+              icon="Settings"
+              label="Настройки"
+              compact
+              active={settingsPages.includes(page)}
+            >
+              {navButtons(settingsPages)}
+            </SectionMenu>
+          )}
+          <button
+            className="admin-icon-button"
+            type="button"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={toggleTheme}
+          >
+            <Icon name={dark ? 'Sun' : 'Moon'} />
+          </button>
+          {version && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={signingOut}
+              onClick={() => void signOut(version)}
+            >
+              Выйти
+            </button>
+          )}
+        </div>
       </header>
       {logoutError && (
         <p className="warning banner" role="alert">
@@ -235,105 +379,84 @@ function App() {
           </article>
         </main>
       ) : (
-        <div className="layout">
-          <nav aria-label="Администрирование">
-            {visible.map((section) => (
-              <button
-                key={section.page}
-                aria-current={page === section.page ? 'page' : undefined}
-                onClick={() => {
-                  if (page === section.page) return;
-                  setData(undefined);
-                  setLoadError('');
-                  setPage(section.page);
-                }}
-              >
-                {section.label}
+        <main className="content" data-page={page}>
+          <h1 className={page === 'catalog' ? 'sr-only' : undefined}>{sections[page].label}</h1>
+          {(canManage || canAssign) && (
+            <CatalogWorkspace
+              key={access.version}
+              mode={page === 'catalog' ? 'tree' : page === 'credentials' ? 'credentials' : 'hidden'}
+              version={access.version}
+              canManage={canManage}
+              canAssign={canAssign}
+              canCheck={canCheck}
+              onSessionExpired={endSession}
+            />
+          )}
+          {page === 'overview' && (
+            <section className="panel" aria-labelledby="assigned-roles">
+              <h2 id="assigned-roles">Ваши полномочия</h2>
+              <ul className="roles">
+                {currentRoles.map((role) => (
+                  <li key={role}>{roleLabel[role]}</li>
+                ))}
+              </ul>
+              <dl>
+                <dt>Пользователь Keycloak</dt>
+                <dd>
+                  <code>{access.identity.subject}</code>
+                </dd>
+                <dt>Издатель токена</dt>
+                <dd>{access.identity.issuer}</dd>
+              </dl>
+            </section>
+          )}
+          {page === 'configuration' && !configuration && !loadError && (
+            <p role="status">Загружаем данные…</p>
+          )}
+          {page === 'directory' && currentRoles.includes('access-admin') && (
+            <DirectoryView version={access.version} request={call} onSessionExpired={endSession} />
+          )}
+          {loadError && (
+            <p className="warning" role="alert">
+              {loadError}{' '}
+              <button className="secondary" onClick={recheck}>
+                Обновить доступ
               </button>
-            ))}
-          </nav>
-          <main className="content">
-            <h1>{title}</h1>
-            {page === 'overview' && (
-              <section className="panel" aria-labelledby="assigned-roles">
-                <h2 id="assigned-roles">Ваши полномочия</h2>
-                <ul className="roles">
-                  {currentRoles.map((role) => (
-                    <li key={role}>{roleLabel[role]}</li>
-                  ))}
-                </ul>
-                <dl>
-                  <dt>Пользователь Keycloak</dt>
-                  <dd>
-                    <code>{access.identity.subject}</code>
-                  </dd>
-                  <dt>Издатель токена</dt>
-                  <dd>{access.identity.issuer}</dd>
-                </dl>
-              </section>
-            )}
-            {(page === 'catalog' || page === 'configuration') && !data && !loadError && (
-              <p role="status">Загружаем данные…</p>
-            )}
-            {page === 'directory' && currentRoles.includes('access-admin') && (
-              <DirectoryView
+            </p>
+          )}
+          {page === 'assignments' && currentRoles.includes('access-admin') && (
+            <AccessView version={access.version} request={call} onSessionExpired={endSession} />
+          )}
+          {page === 'sessions' && currentRoles.includes('access-admin') && (
+            <SessionsView version={access.version} request={call} onSessionExpired={endSession} />
+          )}
+          {(page === 'access-audit' || page === 'file-audit') &&
+            currentRoles.includes('audit-reader') && (
+              <AuditView
+                key={page}
+                scope={page === 'file-audit' ? 'file' : 'access'}
                 version={access.version}
                 request={call}
                 onSessionExpired={endSession}
               />
             )}
-            {loadError && (
-              <p className="warning" role="alert">
-                {loadError}{' '}
-                <button className="secondary" onClick={recheck}>
-                  Обновить доступ
-                </button>
-              </p>
-            )}
-            {page === 'catalog' && data?.page === 'catalog' && (
-              <CatalogView
-                version={access.version}
-                request={call}
-                catalog={data.data}
-                canCheck={currentRoles.includes('catalog-checker')}
-                onCatalogChanged={refreshCatalog}
-                onSessionExpired={endSession}
-              />
-            )}
-            {page === 'assignments' && currentRoles.includes('access-admin') && (
-              <AccessView version={access.version} request={call} onSessionExpired={endSession} />
-            )}
-            {page === 'sessions' && currentRoles.includes('access-admin') && (
-              <SessionsView version={access.version} request={call} onSessionExpired={endSession} />
-            )}
-            {(page === 'access-audit' || page === 'file-audit') &&
-              currentRoles.includes('audit-reader') && (
-                <AuditView
-                  key={page}
-                  scope={page === 'file-audit' ? 'file' : 'access'}
-                  version={access.version}
-                  request={call}
-                  onSessionExpired={endSession}
-                />
-              )}
-            {page === 'audit-policy' && currentRoles.includes('access-admin') && (
-              <AuditPolicyView
-                version={access.version}
-                request={call}
-                onSessionExpired={endSession}
-              />
-            )}
-            {page === 'configuration' && data?.page === 'configuration' && (
-              <section className="panel">
-                <h2>Настройки Admin API</h2>
-                <dl>
-                  <dt>Ревизия</dt>
-                  <dd>{data.data.revision}</dd>
-                </dl>
-              </section>
-            )}
-          </main>
-        </div>
+          {page === 'audit-policy' && currentRoles.includes('access-admin') && (
+            <AuditPolicyView
+              version={access.version}
+              request={call}
+              onSessionExpired={endSession}
+            />
+          )}
+          {page === 'configuration' && configuration && (
+            <section className="panel">
+              <h2>Настройки Admin API</h2>
+              <dl>
+                <dt>Ревизия</dt>
+                <dd>{configuration.revision}</dd>
+              </dl>
+            </section>
+          )}
+        </main>
       )}
     </>
   );

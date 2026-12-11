@@ -1,0 +1,10 @@
+FROM nginx:1.30-alpine
+
+RUN apk add --no-cache openssl
+
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY demo-proxy.conf /etc/nginx/demo-proxy.conf
+COPY generate-demo-tls.sh /usr/local/bin/generate-demo-tls
+COPY demo-gateway-ready.sh /usr/local/bin/demo-gateway-ready
+
+RUN chmod 0755 /usr/local/bin/generate-demo-tls /usr/local/bin/demo-gateway-ready

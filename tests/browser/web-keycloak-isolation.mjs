@@ -184,7 +184,7 @@ try {
   const tab = await shared.newPage();
   await tab.goto(origin);
   await expect(profile(tab)).toBeVisible();
-  await expect(tab.getByTestId('left-panel').locator('.source-label')).not.toHaveText(folderName);
+  await expect(tab.getByTestId('left-panel').getByText(folderName, { exact: true })).toHaveCount(0);
   await logIn(bob, 'bob', bobPassword);
   await expect(profile(bob)).toHaveCount(0);
   await logOut(alice);
@@ -194,7 +194,9 @@ try {
 
   await logIn(alice, 'bob', bobPassword);
   await expect(profile(alice)).toHaveCount(0);
-  await expect(alice.getByTestId('left-panel').locator('.source-label')).not.toHaveText(folderName);
+  await expect(alice.getByTestId('left-panel').getByText(folderName, { exact: true })).toHaveCount(
+    0,
+  );
   const local = await alice.evaluate(async (name) => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open('openscp-personal', 1);

@@ -88,22 +88,41 @@ Admin API отправляет проверенный профиль и расш
 
 ## Сценарии Docker Compose
 
-Скопируйте [.env.example](../../.env.example) в `.env` и заполните пароли PostgreSQL и администратора Keycloak. Git игнорирует `.env`. В нём задаются теги всех пяти образов.
+### Готовый демостенд
 
-| Файл                                         | Образы                                                                                                                                                                                                 | Проект Compose            |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
-| [compose.dev.yaml](../../compose.dev.yaml)   | Собирает Web, Admin API и Admin UI локально с именами и тегами из `.env`. PostgreSQL и Keycloak скачиваются из Docker Hub.                                                                             | `openscp-enterprise`      |
-| [compose.demo.yaml](../../compose.demo.yaml) | Скачивает все пять готовых образов из Docker Hub без локальной сборки. Образы `openscp-web`, `openscp-admin` и `openscp-admin-ui` берутся из `OPENSCP_DOCKERHUB_NAMESPACE`, по умолчанию `alexthrice`. | `openscp-enterprise-demo` |
+[compose.demo.yaml](../../compose.demo.yaml) запускает OpenSCP Enterprise с готовыми тестовыми данными. Файл `.env` для базового запуска не требуется.
 
-Для разработки укажите локальные теги в `.env`. Для демостенда укажите опубликованные доступные теги. Значение `latest` из шаблона применимо, когда соответствующий тег доступен в реестре. При одновременном запуске обоих проектов задайте им разные порты хоста.
+```sh
+docker compose -f compose.demo.yaml up -d --wait
+docker compose -f compose.demo.yaml cp gateway:/demo-ca/ca.crt ../openscp-demo-ca.crt
+```
+
+При первом запуске Compose импортирует realm `openscp-demo` в Keycloak, применяет миграции PostgreSQL и создаёт папку, SFTP-подключение, сохранённые учётные данные и назначения доступа. Добавьте скопированный сертификат демостенда в доверенные центры сертификации тестового браузера или системы.
+
+| Интерфейс        | Адрес                                                                  | Логин                 | Пароль                  |
+| ---------------- | ---------------------------------------------------------------------- | --------------------- | ----------------------- |
+| OpenSCP Web      | [openscp.localhost:8787](https://openscp.localhost:8787/)              | `demo-user`           | `demo-user`             |
+| OpenSCP Admin    | [admin.localhost:8787](https://admin.localhost:8787/)                  | `demo-admin`          | `demo-admin`            |
+| Консоль Keycloak | [openscp.localhost:8787/admin/](https://openscp.localhost:8787/admin/) | `demo-keycloak-admin` | `openscp-demo-keycloak` |
+
+В Web откройте корпоративную библиотеку и выберите **«Демонстрационное хранилище» → «Демо SFTP»**. Тестовый сервер доступен шлюзу внутри Docker. В папке `/files` есть `README.txt` и каталог для загрузок. В Admin откройте то же подключение в разделе **«Каталог и доступ»**, чтобы увидеть прямые и наследуемые назначения.
+
+nginx публикует только один HTTPS-порт на loopback. У PostgreSQL, SFTP и внутренних API собственных портов на хосте нет. Демостенд рассчитан на локальное использование с общедоступными тестовыми паролями.
+
+Compose собирает приложения из текущей рабочей копии, а nginx и SFTP — из [файлов демостенда](../../deploy/demo). PostgreSQL и Keycloak скачиваются из Docker Hub. Если нужные образы уже собраны локально, укажите их имена в `OPENSCP_DEMO_WEB_IMAGE`, `OPENSCP_DEMO_ADMIN_IMAGE` и `OPENSCP_DEMO_ADMIN_UI_IMAGE`, затем запустите демостенд с `up -d --wait --no-build --pull never`. Этот режим требует также готовых образов nginx и SFTP для текущего проекта.
+
+Для другого порта задайте `DEMO_PORT` до первого запуска. Порт `9443` зарезервирован для связи сервисов. Если у вас сохранились данные старого демостенда с ручной конфигурацией, запустите этот вариант с новым именем проекта через `-p` и свободным портом. При обычном перезапуске настройки Keycloak, каталог и файлы SFTP сохраняются.
+
+### Разработка с собственной конфигурацией
+
+[compose.dev.yaml](../../compose.dev.yaml) собирает Web, Admin API и Admin UI локально. Скопируйте [.env.example](../../.env.example) в `.env`, заполните параметры и теги образов. Следующие разделы описывают ручную настройку этого проекта.
 
 ## PostgreSQL и миграции
 
-Запускайте PostgreSQL и Keycloak первыми, чтобы подготовить realm и применить миграции до запуска приложений. Выполните команду для выбранного файла Compose.
+Запускайте PostgreSQL и Keycloak первыми, чтобы подготовить realm и применить миграции до запуска приложений.
 
 ```sh
 docker compose -f compose.dev.yaml up -d pg kk
-docker compose -f compose.demo.yaml up -d pg kk
 ```
 
 В отдельной базе заведите роль-владельца миграций и отдельного пользователя API. Пример для `psql` с именем базы из шаблона.
@@ -119,7 +138,6 @@ GRANT CONNECT ON DATABASE openscp_admin TO openscp_runtime;
 
 ```sh
 docker compose -f compose.dev.yaml run --rm -e OPENSCP_ADMIN_MIGRATION_DATABASE_URL admin migrate
-docker compose -f compose.demo.yaml run --rm -e OPENSCP_ADMIN_MIGRATION_DATABASE_URL admin migrate
 ```
 
 После миграции выдайте пользователю API права от имени владельца схемы. Изменять разрешено таблицы корпоративного каталога и активных назначений.
@@ -141,11 +159,10 @@ GRANT INSERT, UPDATE, DELETE ON openscp_admin.folders, openscp_admin.connections
 
 Задайте `OPENSCP_ADMIN_ISSUER` с полным HTTPS-адресом realm и `OPENSCP_ADMIN_UI_PUBLIC_URL` с внешним HTTPS-адресом UI без пути. Если используются другой ID клиента или confidential-клиент, заполните `OPENSCP_ADMIN_UI_CLIENT_ID` и при необходимости `OPENSCP_ADMIN_UI_CLIENT_SECRET`. Обратный прокси должен сохранять внешний `Host`, передавать `Origin` браузера и не кэшировать ответы.
 
-После настройки Keycloak, параметров приложений и миграций запустите весь выбранный проект. Команда без имени сервиса запускает `pg`, `kk`, `web`, `admin` и `admin-ui`.
+После настройки Keycloak, параметров приложений и миграций запустите весь проект разработки.
 
 ```sh
 docker compose -f compose.dev.yaml up -d
-docker compose -f compose.demo.yaml up -d
 ```
 
 По умолчанию Admin UI передаёт запросы на `http://admin:8080` по отдельной сети Compose. Для удалённого размещения задайте HTTPS-адрес API через `OPENSCP_ADMIN_API_URL`. Порт Admin UI на хосте по умолчанию `8792`, порт API — `8791`. Оба публикуются только на loopback. Сервисы также можно собрать и запустить по отдельности командами `pnpm run build:admin-api`, `pnpm run build:admin-ui`, `pnpm run start:admin-api` и `pnpm run start:admin-ui`. На одном хосте задайте им разные порты через `OPENSCP_ADMIN_API_LISTEN_PORT` и `OPENSCP_ADMIN_UI_LISTEN_PORT`.

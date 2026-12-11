@@ -5068,6 +5068,18 @@
           "requiresUserCredentials": {
             "type": "boolean",
             "description": "Подтверждённый профиль требует ввода недостающих данных пользователем Web."
+          },
+          "inheritPermissions": {
+            "type": "boolean",
+            "description": "Подключение наследует права своей папки."
+          },
+          "address": {
+            "type": "string",
+            "description": "Адрес сервера или имя бакета в каталоге администратора."
+          },
+          "credentialName": {
+            "type": "string",
+            "description": "Название набора учётных данных в каталоге администратора."
           }
         },
         "required": ["id", "folderId", "name", "protocol", "enabled"],

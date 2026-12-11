@@ -255,8 +255,7 @@ try {
   await alice.goto(origin);
   await clickSignIn(alice);
   await submitKeycloak(alice, 'alice', alicePassword);
-  await expect(alice.getByRole('heading', { name: 'Обзор доступа' })).toBeVisible();
-  await alice.getByRole('button', { name: 'Каталог', exact: true }).click();
+  await expect(alice.getByRole('button', { name: 'Каталог и доступ', exact: true })).toBeVisible();
   await expect(alice.getByText(folder, { exact: true })).toBeVisible();
   assert.equal(await proxyStatus(alice, catalog), 200);
   assert.equal(await proxyStatus(alice, assignments), 403);
@@ -333,9 +332,11 @@ try {
     await carol.goto(origin);
     await clickSignIn(carol);
     await submitKeycloak(carol, 'carol', required('OPENSCP_TEST_DIRECTORY_USER_PASSWORD'));
-    await expect(carol.getByRole('heading', { name: 'Обзор доступа' })).toBeVisible();
+    await expect(
+      carol.getByRole('button', { name: 'Каталог и доступ', exact: true }),
+    ).toBeVisible();
     revokeMembership = await verifyDirectory({ carol, alice, issuer, database: owner, folder });
-    await verifyAccessAdministration({ carol, folderId: seeded.rows[0].id });
+    await verifyAccessAdministration({ carol, folder, folderId: seeded.rows[0].id });
     accessAdministrator = carol;
     console.log('PASS: assignments and effective permissions in Admin UI');
   }

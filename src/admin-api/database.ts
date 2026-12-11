@@ -138,7 +138,8 @@ export const createPostgresAdminRepository = (database: Pool): AdminRepository =
         ), '[]'::jsonb) AS folders,
         COALESCE((
           SELECT jsonb_agg(jsonb_build_object('id', id, 'folderId', folder_id, 'name', name,
-                                             'protocol', protocol, 'enabled', enabled)
+                                             'protocol', protocol, 'enabled', enabled,
+                                             'inheritPermissions', inherit_permissions)
                            || CASE WHEN user_credentials IS NULL THEN '{}'::jsonb
                                    ELSE '{"requiresUserCredentials":true}'::jsonb END
                            ORDER BY name, id)

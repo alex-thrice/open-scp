@@ -40,6 +40,9 @@ const connection = z.object({
   name: z.string().min(1),
   protocol: z.enum(['sftp', 'scp', 'webdav', 's3', 'ftp']),
   enabled: z.boolean(),
+  inheritPermissions: z.boolean().optional(),
+  address: z.string().optional(),
+  credentialName: z.string().optional(),
 });
 const permission = z.enum(['view', 'read', 'write', 'full', 'terminal']);
 const assignment = z.object({

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ProfileGroups, type LibrarySnapshot } from '@renderer/components/ProfileLibraryDialog';
+import { useMemo } from 'react';
+import type { LibrarySnapshot } from '@renderer/components/ProfileLibraryDialog';
 import { useTranslation } from 'react-i18next';
 import {
   CommanderSurface,
@@ -11,9 +11,10 @@ import { Icon } from '@renderer/components/Icon';
 import type { Appearance } from '@shared/ipc/workspace';
 import type { KeyboardShortcuts } from '@shared/models/keyboard-shortcuts';
 import type { LocalDirectoryEntry } from '@shared/ipc/contracts';
-import { supportsLocalFolders } from './local';
 import { sourceLabel, type Pane, type Source, type RemoteConnection } from './pane';
 import { cleanPath, parentPath } from './copy';
+import { BrowserLocationPicker } from './BrowserLocationPicker';
+import type { EnterpriseLibraryControls } from './CorporateConnections';
 
 const browserDragType = 'application/x-openscp-web';
 
@@ -25,6 +26,7 @@ export const BrowserPane = ({
   onActivate,
   onConnect,
   library,
+  corporate,
   onOpenProfile,
   onCopy,
   isUsing,
@@ -44,6 +46,7 @@ export const BrowserPane = ({
   onActivate: () => void;
   onConnect: () => void;
   library: LibrarySnapshot;
+  corporate?: EnterpriseLibraryControls;
   onOpenProfile: (id: string) => void;
   onCopy: (entries: LocalDirectoryEntry[], move?: boolean) => void;
   isUsing: (source: Source) => boolean;
@@ -57,11 +60,9 @@ export const BrowserPane = ({
   ready: boolean;
 }) => {
   const { t } = useTranslation();
-  const [query, setQuery] = useState('');
-  const { listing, busy, side, pending, paused, selection, select } = pane;
+  const { listing, busy, side, paused, selection, select } = pane;
   const source = listing?.source;
   const isRemote = source?.kind === 'remote';
-  const right = side === 'right';
   const locked = busy;
   const editingLocked = busy || (!!source && isUsing(source));
   const canEdit = !isRemote || source.capabilities.write;
@@ -159,29 +160,10 @@ export const BrowserPane = ({
     },
   ];
 
-  const title = isRemote
-    ? source.name
-    : (source?.root.name ??
-      pending?.root.name ??
-      (paused?.kind === 'remote'
-        ? paused.profile.name
-        : paused
-          ? t('web.enterpriseConnection')
-          : undefined) ??
-      t(right ? 'ui.connections' : 'ui.computer'));
+  const title =
+    sourceLabel(source) ??
+    (paused?.kind === 'remote' ? paused.profile.name : t('web.enterpriseConnection'));
   const closeLabel = t('web.closeFolder');
-  const localButton = supportsLocalFolders() ? (
-    <button
-      className={right || pending ? '' : 'primary'}
-      disabled={locked}
-      onClick={() => void pane.choose()}
-    >
-      <Icon name="Folder" />
-      {t(pending ? 'web.chooseOther' : 'web.choose')}
-    </button>
-  ) : (
-    <p>{t('web.noPicker')}</p>
-  );
 
   return (
     <section
@@ -233,82 +215,84 @@ export const BrowserPane = ({
             <Icon name="Plus" />
           </button>
         </div>
-        <div className="panel__header">
-          <span className="web-line web-source">
-            <span className="source-icon">
-              <Icon name={isRemote ? 'ShieldCheck' : right && !listing ? 'Plug' : 'HardDrive'} />
-            </span>
-            <strong className="source-label" title={title}>
-              {title}
-            </strong>
-          </span>
-          {listing || pending ? (
-            <div className="web-line">
-              <span className="source-state">
-                {isRemote ? source.protocol.toUpperCase() : t('ui.local')}
+        {(listing || paused) && (
+          <div className="panel__header">
+            <span className="web-line web-source">
+              <span className="source-icon">
+                <Icon name={isRemote || paused ? 'ShieldCheck' : 'HardDrive'} />
               </span>
-              {!isRemote && (
-                <button
-                  className="icon-button"
-                  title={t('web.chooseOther')}
-                  aria-label={t('web.chooseOther')}
-                  onClick={() => void pane.choose()}
-                  disabled={editingLocked}
-                >
-                  <Icon name="Folder" />
-                </button>
-              )}
-              {!isRemote && listing && !pane.canWrite && (
-                <button disabled={busy} onClick={() => void pane.allowWrite()}>
-                  {t('web.allowWrite')}
-                </button>
-              )}
-              {isRemote && source.protocol === 'sftp' && (
-                <button
-                  className="icon-button"
-                  title={t('web.openTerminal')}
-                  aria-label={t('web.openTerminal')}
-                  disabled={busy}
-                  onClick={() =>
-                    onTerminal({
-                      id: source.id,
-                      name: source.name,
-                      directory: listing?.path ?? '/',
-                    })
-                  }
-                >
-                  <Icon name="SquareTerminal" />
-                </button>
-              )}
-              {isRemote && (
-                <button
-                  className="icon-button"
-                  disabled={
-                    editingLocked ||
-                    (source.connection.kind === 'enterprise' && enterpriseConnecting)
-                  }
-                  title={t('web.reconnect')}
-                  aria-label={t('web.reconnect')}
-                  onClick={() => onReconnect(pane.id, source.connection)}
-                >
-                  <Icon name="RefreshCw" />
-                </button>
-              )}
+              <strong className="source-label" title={title}>
+                {title}
+              </strong>
+            </span>
+            {listing && (
+              <div className="web-line">
+                <span className="source-state">
+                  {isRemote ? source.protocol.toUpperCase() : t('ui.local')}
+                </span>
+                {!isRemote && (
+                  <button
+                    className="icon-button"
+                    title={t('web.chooseOther')}
+                    aria-label={t('web.chooseOther')}
+                    onClick={() => void pane.choose()}
+                    disabled={editingLocked}
+                  >
+                    <Icon name="Folder" />
+                  </button>
+                )}
+                {!isRemote && listing && !pane.canWrite && (
+                  <button disabled={busy} onClick={() => void pane.allowWrite()}>
+                    {t('web.allowWrite')}
+                  </button>
+                )}
+                {isRemote && source.protocol === 'sftp' && (
+                  <button
+                    className="icon-button"
+                    title={t('web.openTerminal')}
+                    aria-label={t('web.openTerminal')}
+                    disabled={busy}
+                    onClick={() =>
+                      onTerminal({
+                        id: source.id,
+                        name: source.name,
+                        directory: listing?.path ?? '/',
+                      })
+                    }
+                  >
+                    <Icon name="SquareTerminal" />
+                  </button>
+                )}
+                {isRemote && (
+                  <button
+                    className="icon-button"
+                    disabled={
+                      editingLocked ||
+                      (source.connection.kind === 'enterprise' && enterpriseConnecting)
+                    }
+                    title={t('web.reconnect')}
+                    aria-label={t('web.reconnect')}
+                    onClick={() => onReconnect(pane.id, source.connection)}
+                  >
+                    <Icon name="RefreshCw" />
+                  </button>
+                )}
 
-              {!isRemote && (
-                <button
-                  className="icon-button"
-                  aria-label={closeLabel}
-                  title={closeLabel}
-                  disabled={busy}
-                  onClick={() => onClose(pane.id, source)}
-                >
-                  <Icon name="X" />
-                </button>
-              )}
-            </div>
-          ) : null}
-        </div>
+                {!isRemote && (
+                  <button
+                    className="icon-button"
+                    aria-label={closeLabel}
+                    title={closeLabel}
+                    disabled={busy}
+                    onClick={() => onClose(pane.id, source)}
+                  >
+                    <Icon name="X" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {listing && (
           <>
             <div className="pathbar">
@@ -358,12 +342,22 @@ export const BrowserPane = ({
             </div>
           </>
         )}
-        {pane.error && (
+        {(listing || paused) && pane.error && (
           <div role="alert" className="inline-error">
             {pane.error}
           </div>
         )}
-        {busy ? (
+        {!listing && !paused ? (
+          <BrowserLocationPicker
+            key={pane.id}
+            pane={pane}
+            library={library}
+            {...(corporate && { corporate })}
+            onConnect={onConnect}
+            onOpenProfile={onOpenProfile}
+            enterpriseConnecting={enterpriseConnecting}
+          />
+        ) : busy ? (
           <div className="panel-state">
             <progress aria-label={t('ui.working')} />
           </div>
@@ -395,78 +389,30 @@ export const BrowserPane = ({
               <span>{selected.length && !ready ? t('ui.sourceNotReady') : null}</span>
             </div>
           </>
-        ) : paused ? (
-          <div className="panel-state web-empty">
-            <Icon name="ShieldCheck" />
-            <p>{t('web.restoreRemoteTab')}</p>
-            {paused.kind === 'remote' && <code>{paused.path}</code>}
-            <button
-              type="button"
-              className="primary"
-              disabled={paused.kind === 'enterprise' && enterpriseConnecting}
-              onClick={() =>
-                onReconnect(
-                  pane.id,
-                  paused.kind === 'enterprise'
-                    ? paused
-                    : { kind: 'personal', profile: paused.profile },
-                )
-              }
-            >
-              <Icon name="Plug" />
-              {t('web.reconnect')}
-            </button>
-          </div>
-        ) : library.profiles.length ? (
-          <section className="profile-library web-profile-picker">
-            <div className="web-line">
-              <label className="search-field">
-                <Icon name="Search" />
-                <input
-                  aria-label={t('library.search')}
-                  placeholder={t('ui.sourceSearch')}
-                  value={query}
-                  onChange={(event) => setQuery(event.currentTarget.value)}
-                />
-              </label>
-              <button disabled={locked} onClick={onConnect}>
-                <Icon name="Plug" />
-                {t('ui.connections')}
-              </button>
-              {localButton}
-            </div>
-            {pending && (
-              <button disabled={locked} onClick={() => void pane.choose(pending)}>
-                {t('web.restore', { name: pending.root.name })}
-              </button>
-            )}
-            <ProfileGroups
-              snapshot={library}
-              search={query}
-              busy={locked}
-              onOpen={onOpenProfile}
-              showConnect
-            />
-          </section>
         ) : (
-          <div className="panel-state web-empty">
-            <Icon name={right ? 'ShieldCheck' : 'Folder'} />
-            <p>{t(right ? 'web.remoteHint' : 'web.localHint')}</p>
-            {pending && (
+          paused && (
+            <div className="panel-state web-empty">
+              <Icon name="ShieldCheck" />
+              <p>{t('web.restoreRemoteTab')}</p>
+              {paused.kind === 'remote' && <code>{paused.path}</code>}
               <button
+                type="button"
                 className="primary"
-                disabled={locked}
-                onClick={() => void pane.choose(pending)}
+                disabled={paused.kind === 'enterprise' && enterpriseConnecting}
+                onClick={() =>
+                  onReconnect(
+                    pane.id,
+                    paused.kind === 'enterprise'
+                      ? paused
+                      : { kind: 'personal', profile: paused.profile },
+                  )
+                }
               >
-                {t('web.restore', { name: pending.root.name })}
+                <Icon name="Plug" />
+                {t('web.reconnect')}
               </button>
-            )}
-            <button className={right ? 'primary' : undefined} disabled={locked} onClick={onConnect}>
-              <Icon name="Plug" />
-              {t('web.connected')}
-            </button>
-            {localButton}
-          </div>
+            </div>
+          )
         )}
       </CommanderSurface>
     </section>

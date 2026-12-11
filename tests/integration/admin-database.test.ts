@@ -170,7 +170,14 @@ describe.skipIf(!connectionString)('Admin PostgreSQL migrations', () => {
       expect(await repository.catalog()).toEqual({
         folders: [{ id: folderId, parentId: null, name: 'Engineering' }],
         connections: [
-          { id: connectionId, folderId, name: 'SFTP files', protocol: 'sftp', enabled: false },
+          {
+            id: connectionId,
+            folderId,
+            name: 'SFTP files',
+            protocol: 'sftp',
+            enabled: false,
+            inheritPermissions: true,
+          },
         ],
       });
     });
@@ -749,6 +756,7 @@ describe.skipIf(!connectionString)('Admin PostgreSQL migrations', () => {
         target: { protocol: 'webdav', url: 'https://dav.example.test/files' },
         credentialId: null,
         userCredentials: { mode: 'username-password' },
+        inheritPermissions: false,
       });
       expect(await manager.getConnection(webdav.id)).toEqual(webdav);
       await expect(manager.checkConnection(switchable.id, 'Bearer fixture')).rejects.toMatchObject({
@@ -768,7 +776,7 @@ describe.skipIf(!connectionString)('Admin PostgreSQL migrations', () => {
       ).rejects.toMatchObject({ status: 400, code: 'invalid_request' });
 
       const access = createPostgresCatalogAccess(database);
-      for (const id of [switchable.id, copy.id, existingId, legacyId]) {
+      for (const id of [switchable.id, copy.id, existingId, legacyId, webdav.id]) {
         await access.saveAssignment(issuer, {
           subjectType: 'user',
           externalId: subject,
@@ -781,12 +789,28 @@ describe.skipIf(!connectionString)('Admin PostgreSQL migrations', () => {
       }
       const scoped = (await access.scopedCatalog(issuer, subject)).connections;
       const entry = scoped.find(({ id }) => id === switchable.id);
-      expect(entry).toMatchObject({ requiresUserCredentials: true });
+      expect(entry).toMatchObject({
+        requiresUserCredentials: true,
+        address: 'archive.example.test:22',
+      });
       expect(entry).not.toHaveProperty('userCredentials');
       expect(entry).not.toHaveProperty('target');
-      expect(
-        (await access.userCatalog(issuer, subject)).connections.map(({ id }) => id).sort(),
-      ).toEqual([existingId, switchable.id].sort());
+      expect(scoped.find(({ id }) => id === existingId)).toMatchObject({
+        address: 'archive.example.test:22',
+        credentialName: 'Existing credential',
+      });
+      expect(scoped.find(({ id }) => id === webdav.id)).toMatchObject({
+        address: 'dav.example.test',
+        inheritPermissions: false,
+      });
+      const userConnections = (await access.userCatalog(issuer, subject)).connections;
+      expect(userConnections.map(({ id }) => id).sort()).toEqual(
+        [existingId, switchable.id, webdav.id].sort(),
+      );
+      for (const connection of userConnections) {
+        expect(connection).not.toHaveProperty('address');
+        expect(connection).not.toHaveProperty('credentialName');
+      }
       await expect(access.resolveAccess(issuer, subject, switchable.id)).resolves.toMatchObject({
         snapshot: { connection: { credentialId: null, userCredentials: prompt }, credential: null },
       });

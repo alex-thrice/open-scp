@@ -28,7 +28,12 @@ const profile: CatalogConnection = {
   target: { protocol: 'sftp', host: 'server.example.test', port: 22, fingerprint: oldFingerprint },
 };
 
-const fixture = (report: AdminRequest, record = profile, canCheck = true) => {
+const fixture = (
+  report: AdminRequest,
+  record = profile,
+  canCheck = true,
+  view: 'tree' | 'credentials' = 'tree',
+) => {
   const request =
     vi.fn<(path: string, schema: unknown, options: Parameters<AdminRequest>[2]) => void>();
   const observed: AdminRequest = (path, schema, options) => {
@@ -53,6 +58,7 @@ const fixture = (report: AdminRequest, record = profile, canCheck = true) => {
         ],
       }}
       canCheck={canCheck}
+      view={view}
       version="session"
       request={observed}
       onCatalogChanged={onCatalogChanged}
@@ -74,6 +80,7 @@ describe('Admin catalog', () => {
     const { request, onCatalogChanged } = fixture(async (path, schema) =>
       schema.parse(path.endsWith('/credentials') ? { items: [credential] } : folder),
     );
+    fireEvent.click(screen.getByRole('button', { name: /^Создать$/u }));
     fireEvent.click(screen.getByRole('button', { name: 'Новая папка' }));
     fireEvent.change(screen.getByLabelText('Название папки'), { target: { value: folder.name } });
     submit('Создать папку');
@@ -228,6 +235,7 @@ describe('Admin catalog', () => {
             : { ...profile, credentialId: null, userCredentials: mode },
         ),
       );
+      fireEvent.click(screen.getByRole('button', { name: /^Создать$/u }));
       const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Новое подключение' });
       await waitFor(() => expect(create.disabled).toBe(false));
       fireEvent.click(create);
@@ -342,6 +350,7 @@ describe('Admin catalog', () => {
     const { request } = fixture(async (path, schema) =>
       schema.parse(path.endsWith('/credentials') ? { items: [credential, s3Credential] } : profile),
     );
+    fireEvent.click(screen.getByRole('button', { name: /^Создать$/u }));
     const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Новое подключение' });
     await waitFor(() => expect(create.disabled).toBe(false));
     fireEvent.click(create);
@@ -389,11 +398,16 @@ describe('Admin catalog', () => {
   });
 
   it('starts secret rotation with empty fields and clears the submitted value on failure', async () => {
-    const { request } = fixture(async (path, schema, options) => {
-      if (options?.method === 'PATCH') throw new RequestError(503, 'secret_unavailable');
-      if (path.endsWith('/credentials')) return schema.parse({ items: [credential] });
-      throw new Error('Unexpected request');
-    });
+    const { request } = fixture(
+      async (path, schema, options) => {
+        if (options?.method === 'PATCH') throw new RequestError(503, 'secret_unavailable');
+        if (path.endsWith('/credentials')) return schema.parse({ items: [credential] });
+        throw new Error('Unexpected request');
+      },
+      profile,
+      true,
+      'credentials',
+    );
     fireEvent.click(
       await screen.findByRole('button', { name: 'Изменить учётные данные Оператор' }),
     );

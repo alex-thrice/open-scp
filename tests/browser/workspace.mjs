@@ -61,15 +61,35 @@ export const temporaryFolder = (page, name) =>
     return root.getDirectoryHandle(name, { create: true });
   }, name);
 
+const connectionsName = /^(Подключения|Connections)$/u;
+const computerName = /^(Этот компьютер|This computer)$/u;
+const desktopName = /^(Подключить Desktop|Connect Desktop)$/u;
+const importName = /^(Импорт из JSON|Import from JSON)$/u;
+
+const sourceButton = (panel, name) =>
+  panel
+    .getByRole('group', { name: /^(Источник панели|Pane source)$/u })
+    .getByRole('button', { name });
+
+async function showPaneSource(panel, name, action) {
+  const source = sourceButton(panel, name);
+  await expect(source.or(action).first()).toBeVisible();
+  if ((await source.isVisible()) && (await source.getAttribute('aria-pressed')) !== 'true') {
+    await source.click();
+  }
+}
+
 export async function selectFolder(panel, handle, name) {
   const page = panel.page();
   if (handle)
     await page.evaluate((folder) => {
       window.showDirectoryPicker = async () => folder;
     }, handle);
-  await panel
-    .getByRole('button', { name: /^(Choose (another )?folder|Выбрать (другую )?папку)$/u })
-    .click();
+  const choose = panel.getByRole('button', {
+    name: /^(Choose (another )?folder|Выбрать (другую )?папку)$/u,
+  });
+  await showPaneSource(panel, computerName, choose);
+  await choose.click();
   await expect(panel.locator('.source-label')).toHaveText(name, {
     timeout: handle ? 12000 : 120000,
   });
@@ -101,7 +121,7 @@ function jsonArchive(profile, kind) {
   };
 }
 
-function sqliteSnapshot(profile, kind) {
+function sqliteSnapshot(profile, kind, language) {
   const dir = mkdtempSync(join(tmpdir(), 'openscp-connection-'));
   const file = join(dir, 'settings.sqlite');
   const db = new DatabaseSync(file);
@@ -111,8 +131,8 @@ function sqliteSnapshot(profile, kind) {
       CREATE TABLE profiles (id TEXT PRIMARY KEY, metadata TEXT NOT NULL);
       CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE credentials (id TEXT PRIMARY KEY, profile_id TEXT, ciphertext BLOB);
-      INSERT INTO settings VALUES ('language', 'ru');
     `);
+    if (language) db.prepare("INSERT INTO settings VALUES ('language', ?)").run(language);
     const id = randomUUID();
     const secret = { id: randomUUID(), storage: 'safe-storage' };
     db.prepare('INSERT INTO profiles VALUES (?, ?)').run(
@@ -141,12 +161,8 @@ function sqliteSnapshot(profile, kind) {
   }
 }
 
-const connectionsName = /^(Подключения|Connections)$/u;
-const desktopName = /^(Подключить Desktop|Connect Desktop)$/u;
-const importName = /^(Импорт из JSON|Import from JSON)$/u;
-
 export async function openConnections(page) {
-  const header = page.locator('header');
+  const header = page.locator('header.toolbar');
   await expect(header.getByRole('button', { name: importName })).toHaveCount(0);
   await expect(header.getByRole('button', { name: desktopName })).toHaveCount(0);
   await expect(
@@ -186,7 +202,7 @@ export async function importProfile(
   source,
   profile,
   kind = 'sftp',
-  { expectShortcut = true } = {},
+  { expectShortcut = true, snapshotLanguage = 'ru' } = {},
 ) {
   const library = await openConnections(page);
   const isJson = source === 'JSON';
@@ -196,7 +212,9 @@ export async function importProfile(
     ? library.getByRole('button', { name: importName })
     : desktop.getByRole('button', { name: /^(Открыть снимок SQLite|Open SQLite snapshot)$/u });
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), action.click()]);
-  await chooser.setFiles(isJson ? jsonArchive(profile, kind) : sqliteSnapshot(profile, kind));
+  await chooser.setFiles(
+    isJson ? jsonArchive(profile, kind) : sqliteSnapshot(profile, kind, snapshotLanguage),
+  );
   await expect(desktop).toBeHidden();
   await expect(library.getByRole('button', { name: profile.name, exact: true })).toBeVisible();
   await closeConnections(page);
@@ -237,7 +255,9 @@ export async function connectProfile(panel, profile, password, fingerprint) {
   const row = panel.locator('.profile-row').filter({
     has: page.getByRole('button', { name: profile.name, exact: true }),
   });
-  await row.locator('.profile-connect').click();
+  const connect = row.locator('.profile-connect');
+  await showPaneSource(panel, connectionsName, connect);
+  await connect.click();
   return enterCredentials(panel, profile, password, fingerprint);
 }
 

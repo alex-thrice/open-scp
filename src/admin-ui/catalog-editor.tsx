@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   catalogConnectionCopySchema,
   catalogConnectionCreateSchema,
@@ -87,6 +87,12 @@ export function FolderEditor({
   onInvalid,
   onSave,
 }: FormControls & { current?: FolderOption; onSave: (value: CatalogFolderInput) => void }) {
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    nameInput.current?.focus();
+    nameInput.current?.select();
+  }, []);
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const result = catalogFolderInputSchema.safeParse({
@@ -96,18 +102,24 @@ export function FolderEditor({
     else onInvalid();
   };
   return (
-    <EditorPanel
-      title={current ? 'Переименование папки' : 'Новая папка'}
-      busy={busy}
-      onCancel={onCancel}
-      onSubmit={submit}
-      submitLabel={current ? 'Сохранить папку' : 'Создать папку'}
-    >
-      <label className="catalog-field">
-        Название папки
-        <input name="name" required maxLength={200} defaultValue={current?.name ?? ''} />
-      </label>
-    </EditorPanel>
+    <form className="catalog-inline-folder" onSubmit={submit}>
+      <input
+        ref={nameInput}
+        name="name"
+        aria-label="Название папки"
+        placeholder="Название папки"
+        required
+        maxLength={200}
+        defaultValue={current?.name ?? ''}
+        disabled={busy}
+      />
+      <button type="submit" className="primary" disabled={busy}>
+        {current ? 'Сохранить папку' : 'Создать папку'}
+      </button>
+      <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
+        Отмена
+      </button>
+    </form>
   );
 }
 
@@ -399,6 +411,7 @@ const targetFrom = (form: FormData, protocol: CatalogProtocol, fingerprint: stri
 export function ConnectionEditor({
   overview,
   current,
+  initialFolderId,
   folders,
   credentials,
   busy,
@@ -408,6 +421,7 @@ export function ConnectionEditor({
 }: FormControls & {
   overview?: ConnectionOverview;
   current?: CatalogConnection;
+  initialFolderId?: string;
   folders: readonly FolderOption[];
   credentials: readonly CatalogCredential[];
   onSave: (value: CatalogConnectionInput | CatalogConnectionPatch) => void;
@@ -420,7 +434,7 @@ export function ConnectionEditor({
   const [protocol, setProtocol] = useState<CatalogProtocol>(
     shown && shown !== 'ftp' ? shown : 'sftp',
   );
-  const [folder, setFolder] = useState(overview?.folderId ?? '');
+  const [folder, setFolder] = useState(overview?.folderId ?? initialFolderId ?? '');
   const [credential, setCredential] = useState(() => initialCredentials(current));
   const [fingerprint, setFingerprint] = useState(oldFingerprint ?? '');
   const [confirmed, setConfirmed] = useState(false);

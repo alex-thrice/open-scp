@@ -32,6 +32,9 @@ interface CatalogConnectionSummary extends Pick<
   'id' | 'name' | 'folderId' | 'protocol' | 'enabled'
 > {
   requiresUserCredentials?: true;
+  inheritPermissions?: boolean;
+  address?: string;
+  credentialName?: string;
   userCredentials?: CatalogInteractiveCredentials;
   target?: CatalogTarget;
 }
@@ -239,8 +242,19 @@ export const createPostgresCatalogAccess = (
                    WHEN c.user_credentials IS NULL THEN '{}'::jsonb
                    WHEN $5::boolean THEN jsonb_build_object('target', c.target, 'userCredentials', c.user_credentials)
                    ELSE '{"requiresUserCredentials":true}'::jsonb
-                 END ORDER BY c.name, c.id)
+                 END || CASE WHEN $5::boolean THEN '{}'::jsonb ELSE jsonb_strip_nulls(jsonb_build_object(
+                   'inheritPermissions', c.inherit_permissions,
+                   'address', CASE
+                     WHEN c.protocol IN ('sftp', 'scp') THEN
+                       (CASE WHEN strpos(c.target->>'host', ':') > 0 THEN '[' || (c.target->>'host') || ']'
+                             ELSE c.target->>'host' END) || ':' || (c.target->>'port')
+                     WHEN c.protocol = 'webdav' THEN substring(c.target->>'url' FROM '(?i)^https://([^/?#@]+)(?:[/?#]|$)')
+                     WHEN c.protocol = 's3' THEN c.target->>'bucket'
+                   END,
+                   'credentialName', credential.name
+                 )) END ORDER BY c.name, c.id)
                  FROM openscp_admin.connections c LEFT JOIN visible_folders f ON f.id = c.folder_id
+                 LEFT JOIN openscp_admin.credentials credential ON NOT $5::boolean AND credential.id = c.credential_id
                  WHERE ${connectionRead} AND (NOT $5::boolean OR (${usableCatalogConnection}))
                ), '[]'::jsonb) AS connections
         FROM state

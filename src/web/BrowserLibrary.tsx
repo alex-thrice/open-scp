@@ -27,7 +27,8 @@ import {
 } from './profiles';
 import type { Preferences } from './storage';
 import type { Desktop } from './useDesktop';
-import { EnterpriseLibraryDialog, type EnterpriseLibraryControls } from './EnterpriseLibraryDialog';
+import type { EnterpriseLibraryControls } from './CorporateConnections';
+import { EnterpriseLibraryDialog } from './EnterpriseLibraryDialog';
 import { DesktopButtons, readImportFile, type ImportData } from './ImportButtons';
 
 export const browserFolders = (settings: Preferences) => [

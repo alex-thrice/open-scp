@@ -1,4 +1,4 @@
-# Use with compose.demo.yaml or compose.dev.yaml behind an HTTPS reverse proxy that preserves Host.
+# Use with compose.dev.yaml behind an HTTPS reverse proxy that preserves Host.
 services:
   web:
     environment:

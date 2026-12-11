@@ -24,16 +24,16 @@ interface AccessRequest {
   onSessionExpired: () => void;
 }
 
-const permissionLabels: Record<CatalogPermission, string> = {
+export const permissionLabels: Record<CatalogPermission, string> = {
   read: 'Чтение',
   edit: 'Редактирование',
   delete: 'Удаление',
 };
 const permissions = Object.keys(permissionLabels) as CatalogPermission[];
 
-const subjectTypeLabel = { user: 'Пользователь', group: 'Группа' };
+export const subjectTypeLabel = { user: 'Пользователь', group: 'Группа' };
 
-const failureMessage = (error: unknown) => {
+export const assignmentFailureMessage = (error: unknown) => {
   if (error instanceof RequestError) {
     if (error.status === 403) return 'У вас нет права управлять назначениями.';
     if (error.status === 404)
@@ -66,18 +66,19 @@ const targetFrom = (form: FormData): CatalogTargetRef => {
     ? { folderId: id, connectionId: null }
     : { folderId: null, connectionId: id };
 };
-const localDateTime = (iso: string | null | undefined) => {
+export const localDateTime = (iso: string | null | undefined) => {
   if (!iso) return '';
   const date = new Date(iso);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, -1);
 };
-const isoDateTime = (local: string, original?: string | null) => {
+export const isoDateTime = (local: string, original?: string | null) => {
   if (local === '') return null;
   const date = new Date(local);
   if (original && Date.parse(localDateTime(original)) === date.getTime()) return original;
   return Number.isNaN(date.getTime()) ? local : date.toISOString();
 };
-const displayTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ru-RU') : '—');
+export const displayTime = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('ru-RU') : '—';
 
 function TargetFields({ current, targets }: { current?: CatalogTargetRef; targets: Targets }) {
   const initialType =
@@ -267,7 +268,7 @@ function EffectiveAccess({
       });
     } catch (error) {
       if (isUnauthorized(error)) onSessionExpired();
-      else setProblem(failureMessage(error));
+      else setProblem(assignmentFailureMessage(error));
     } finally {
       setBusy(false);
     }
@@ -396,7 +397,7 @@ export function AccessView({ version, request, onSessionExpired }: AccessRequest
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isUnauthorized(failure)) onSessionExpired();
-        else setError(failureMessage(failure));
+        else setError(assignmentFailureMessage(failure));
       });
     return () => controller.abort();
   }, [onSessionExpired, request, revision, version]);
@@ -453,7 +454,7 @@ export function AccessView({ version, request, onSessionExpired }: AccessRequest
           setData(undefined);
           setEditor(undefined);
         }
-        setError(failureMessage(failure));
+        setError(assignmentFailureMessage(failure));
       }
     } finally {
       setBusy(false);

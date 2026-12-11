@@ -162,6 +162,45 @@ async function connectFromLibrary(page, section, profile, expected) {
   return response.json();
 }
 
+async function verifyPaneSources(page, profile) {
+  const left = page.getByTestId('left-panel');
+  const right = page.getByTestId('right-panel');
+  const source = (panel, name) =>
+    panel
+      .getByRole('group', { name: 'Pane source', exact: true })
+      .getByRole('button', { name, exact: true });
+  const chooseFolder = (panel) => panel.getByRole('button', { name: 'Choose folder', exact: true });
+  const search = (panel) => panel.getByPlaceholder('Search by name…', { exact: true });
+  const leftComputer = source(left, 'This computer');
+  const leftConnections = source(left, 'Connections');
+  const rightComputer = source(right, 'This computer');
+  const rightConnections = source(right, 'Connections');
+  await expect(leftComputer).toHaveAttribute('aria-pressed', 'true');
+  await expect(rightConnections).toHaveAttribute('aria-pressed', 'true');
+  await expect(chooseFolder(left)).toBeVisible();
+  await expect(search(left)).toBeHidden();
+  await expect(corporateLibrary(left)).toBeHidden();
+  await expect(chooseFolder(right)).toBeHidden();
+  await expect(search(right)).toBeVisible();
+  await expect(connectButton(right, profile.name)).toBeVisible();
+
+  await leftConnections.click();
+  await expect(leftConnections).toHaveAttribute('aria-pressed', 'true');
+  await expect(chooseFolder(left)).toBeHidden();
+  await expect(connectButton(left, profile.name)).toBeVisible();
+  await rightComputer.click();
+  await expect(rightComputer).toHaveAttribute('aria-pressed', 'true');
+  await expect(chooseFolder(right)).toBeVisible();
+  await expect(search(right)).toBeHidden();
+  await expect(corporateLibrary(right)).toBeHidden();
+  await expect(connectButton(left, profile.name)).toBeVisible();
+
+  await leftComputer.click();
+  await rightConnections.click();
+  await expect(chooseFolder(right)).toBeHidden();
+  await expect(connectButton(right, profile.name)).toBeVisible();
+}
+
 async function verifyCorporateLibrary(alice, bob, profile, folder, nestedProfile) {
   const bobDialog = await openConnections(bob);
   const bobCorporate = corporateLibrary(bobDialog);
@@ -175,7 +214,13 @@ async function verifyCorporateLibrary(alice, bob, profile, folder, nestedProfile
     await expect(bobCorporate.getByText(name, { exact: true })).toHaveCount(0);
   }
   await closeConnections(bob);
+  const bobPanel = bob.getByTestId('right-panel');
+  await expect(connectButton(bobPanel, profile.name)).toHaveCount(0);
+  await expect(connectButton(bobPanel, nestedProfile.name)).toHaveCount(0);
 
+  const panel = alice.getByTestId('right-panel');
+  await expect(connectButton(panel, profile.name)).toBeVisible();
+  await expect(connectButton(panel, nestedProfile.name)).toBeVisible();
   const dialog = await openConnections(alice);
   const corporate = corporateLibrary(dialog);
   await expect(dialog.getByRole('region')).toHaveCount(2);
@@ -194,16 +239,16 @@ async function verifyCorporateLibrary(alice, bob, profile, folder, nestedProfile
       name: /\b(edit|copy|duplicate|move|delete|remove|export)\b/iu,
     }),
   ).toHaveCount(0);
-  await alice.getByText(nestedProfile.name, { exact: true }).click({ button: 'right' });
+  await department.getByText(nestedProfile.name, { exact: true }).click({ button: 'right' });
   await expect(corporate.getByRole('menu')).toHaveCount(0);
+  await closeConnections(alice);
 
-  const connected = await connectFromLibrary(alice, department, nestedProfile, 200);
+  const connected = await connectFromLibrary(alice, panel, nestedProfile, 200);
   assert.equal(connected.kind, 'sftp');
   assert.equal(connected.endpoint, 'enterprise:' + nestedProfile.id);
   await expect(alice.getByRole('dialog', { name: 'Connection password', exact: true })).toHaveCount(
     0,
   );
-  const panel = alice.getByTestId('right-panel');
   await expect(panel.getByText('enterprise-verified.txt', { exact: true })).toBeVisible();
   await disconnectSession(panel, connected.sessionId);
 }
@@ -218,7 +263,13 @@ async function verifyLocalLibrary(page, corporateNames, credential) {
     timeout: 5000,
     keepalive: 10000,
   };
-  await importProfile(page, 'JSON', personal, 'sftp', { expectShortcut: false });
+  await importProfile(page, 'JSON', personal);
+  const desktop = { ...personal, name: 'Desktop snapshot profile', host: 'desktop.example.test' };
+  await importProfile(page, 'SQLite', desktop, 'sftp', { snapshotLanguage: null });
+  await page.reload();
+  const panel = page.getByTestId('right-panel');
+  await expect(panel.getByRole('button', { name: desktop.name, exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: personal.name, exact: true })).toBeVisible();
   const dialog = await openConnections(page);
   const local = localLibrary(dialog);
   const corporate = corporateLibrary(dialog);
@@ -697,6 +748,7 @@ export async function verifyEnterpriseWeb({
     assert.deepEqual(await probe.json(), { ok: true });
     assert.equal(handshakes, 2);
 
+    await verifyPaneSources(alice, profile);
     await verifyCorporateLibrary(alice, bob, profile, folder, nestedProfile);
     assert.equal(handshakes, 3);
     await verifyLocalLibrary(alice, [profile.name, folder.name, nestedProfile.name], credential);

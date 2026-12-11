@@ -100,6 +100,30 @@
 .web-shell .profile-library .button-group {
   flex-wrap: wrap;
 }
+.web-source-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.web-source-switch button {
+  min-height: 29px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+}
+.web-source-switch button[aria-pressed='true'] {
+  border-color: var(--border);
+  color: var(--accent);
+  background: var(--surface);
+}
+.web-source-switch svg {
+  width: 15px;
+  height: 15px;
+}
 .web-profile-picker {
   display: flex;
   flex-direction: column;
@@ -107,22 +131,32 @@
   flex: 1;
   padding: 0 12px 12px;
 }
-.web-profile-picker > .web-line {
-  flex-wrap: wrap;
-}
-.web-profile-picker .search-field {
-  flex: 1 1 150px;
+.web-profile-picker > .search-field {
+  flex: none;
   min-width: 0;
+  margin-block: 0 8px;
 }
-.web-profile-picker .profile-groups {
-  max-height: none;
+.web-profile-picker-list {
   min-height: 0;
   flex: 1;
+  overflow: auto;
+  padding-inline: 2px;
+}
+.web-profile-picker-list .profile-groups {
+  max-height: none;
+  overflow: visible;
+}
+.web-profile-picker-list > h3 {
+  margin-top: 12px;
+}
+.web-profile-picker-list .web-enterprise-root {
+  margin-top: 0;
+  padding-top: 4px;
+  border-top: 0;
 }
 .web-profile-picker .profile-row {
   margin-left: 0;
 }
-.web-profile-picker .web-line button svg,
 .profile-connect svg {
   width: 15px;
   height: 15px;

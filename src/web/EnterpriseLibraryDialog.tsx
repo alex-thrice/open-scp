@@ -1,6 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { EnterpriseCatalog } from '@shared/enterprise-catalog';
 import { Dialog } from '@renderer/components/Dialog';
 import { Icon } from '@renderer/components/Icon';
 import {
@@ -8,88 +7,7 @@ import {
   type LibraryRunner,
   type LibrarySnapshot,
 } from '@renderer/components/ProfileLibraryDialog';
-import { protocolIcon, protocolName } from '@renderer/components/workspace-layout';
-import type { CatalogStatus } from './enterprise';
-
-export interface EnterpriseLibraryControls {
-  status: CatalogStatus;
-  connecting: boolean;
-  problem: string;
-  onConnect: (id: string, name: string) => void;
-  onRefresh: () => void;
-}
-
-type CorporateProfile = EnterpriseCatalog['connections'][number];
-
-function CorporateProfiles({
-  catalog,
-  search,
-  connecting,
-  onConnect,
-}: {
-  catalog: EnterpriseCatalog;
-  search: string;
-  connecting: boolean;
-  onConnect: EnterpriseLibraryControls['onConnect'];
-}) {
-  const { t } = useTranslation();
-  const groups = new Map(
-    catalog.folders.map((folder) => [folder.id, { folder, items: [] as CorporateProfile[] }]),
-  );
-  const root: CorporateProfile[] = [];
-  for (const profile of catalog.connections) {
-    const group = profile.folderId ? groups.get(profile.folderId) : undefined;
-    if (
-      search &&
-      ![profile.name, group?.folder.name].some((text) => text?.toLocaleLowerCase().includes(search))
-    )
-      continue;
-    (group?.items ?? root).push(profile);
-  }
-  const visible = [...groups.values()].filter(
-    ({ folder, items }) =>
-      !search || items.length || folder.name.toLocaleLowerCase().includes(search),
-  );
-  const rows = (items: readonly CorporateProfile[]) =>
-    items.map((item) => (
-      <div className="profile-row" key={item.id}>
-        <span className="source-icon" data-kind={item.kind}>
-          <Icon name={protocolIcon(item.kind)} />
-        </span>
-        <span className="profile-name">
-          <strong>{item.name}</strong>
-        </span>
-        <span className="protocol-label">{protocolName(item.kind)}</span>
-        <button
-          className="profile-connect"
-          disabled={connecting}
-          onClick={() => onConnect(item.id, item.name)}
-          aria-label={t('web.enterpriseConnect', { name: item.name })}
-        >
-          <Icon name="Plug" />
-          {t('connections.submitPassword')}
-        </button>
-      </div>
-    ));
-  return (
-    <div className="web-enterprise-profiles">
-      {visible.map(({ folder, items }) => (
-        <details className="profile-group" open key={folder.id}>
-          <summary>
-            <Icon name="Folder" />
-            <span>{folder.name}</span>
-            <small>{items.length}</small>
-          </summary>
-          {items.length ? rows(items) : <p className="muted">{t('ui.emptyFolder')}</p>}
-        </details>
-      ))}
-      {rows(root)}
-      {!visible.length && !root.length && (
-        <p role="status">{t(search ? 'ui.noResults' : 'web.enterpriseEmpty')}</p>
-      )}
-    </div>
-  );
-}
+import { CorporateConnections, type EnterpriseLibraryControls } from './CorporateConnections';
 
 interface EnterpriseLibraryProps {
   corporate: EnterpriseLibraryControls;
@@ -126,7 +44,6 @@ export function EnterpriseLibraryDialog({
   onOpen,
 }: EnterpriseLibraryProps) {
   const { t } = useTranslation();
-  const corporateTitle = useId();
   const localTitle = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const [query, search] = useState('');
@@ -197,39 +114,7 @@ export function EnterpriseLibraryDialog({
             onChange={(event) => search(event.currentTarget.value)}
           />
         </label>
-        <section className="web-enterprise-root" aria-labelledby={corporateTitle}>
-          <div className="web-enterprise-heading">
-            <h3 id={corporateTitle}>{t('web.enterpriseRoot')}</h3>
-            <button
-              type="button"
-              disabled={corporate.status.kind === 'loading' || corporate.connecting}
-              onClick={corporate.onRefresh}
-            >
-              <Icon name="RefreshCw" />
-              {t('web.enterpriseRefresh')}
-            </button>
-          </div>
-          {corporate.status.kind === 'loading' && <p role="status">{t('web.enterpriseLoading')}</p>}
-          {corporate.status.kind === 'unavailable' && (
-            <p className="inline-error" role="alert">
-              {t('web.enterpriseUnavailable')}
-            </p>
-          )}
-          {corporate.problem && (
-            <p className="inline-error" role="alert">
-              {t(corporate.problem)}
-            </p>
-          )}
-          {corporate.connecting && <p role="status">{t('web.enterpriseConnecting')}</p>}
-          {corporate.status.kind === 'ready' && (
-            <CorporateProfiles
-              catalog={corporate.status.catalog}
-              search={normalized}
-              connecting={corporate.connecting}
-              onConnect={corporate.onConnect}
-            />
-          )}
-        </section>
+        <CorporateConnections corporate={corporate} search={query} />
         <section className="web-enterprise-root" aria-labelledby={localTitle}>
           <h3 id={localTitle}>{t('web.localRoot')}</h3>
           <div className="web-library-sources">{desktopControls}</div>

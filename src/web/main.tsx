@@ -14,6 +14,7 @@ import type { EnterpriseCredentialPrompt } from '@shared/enterprise-catalog';
 import { disconnect } from './api';
 import { connectEnterprise, EnterpriseConnectionError, useEnterpriseCatalog } from './enterprise';
 import { ConnectionDialog } from './ConnectionDialog';
+import type { EnterpriseLibraryControls } from './CorporateConnections';
 import { EnterpriseCredentialDialog } from './EnterpriseCredentialDialog';
 import { Settings } from './Settings';
 import { CopyBatch } from './copy';
@@ -38,7 +39,6 @@ import './messages';
 import '@renderer/styles.css';
 import './web.css';
 
-const emptyLibrary = { profiles: [] };
 const TerminalDialog = lazy(() => import('./TerminalDialog'));
 
 const BrowserApp = ({
@@ -59,7 +59,10 @@ const BrowserApp = ({
   const enterpriseCatalog = useEnterpriseCatalog(enterprise);
   const enterpriseRequest = useRef<AbortController | null>(null);
   const [enterpriseConnecting, setEnterpriseConnecting] = useState(false);
-  const [enterpriseProblem, setEnterpriseProblem] = useState('');
+  const [enterpriseProblem, setEnterpriseProblem] = useState<{
+    side: Pane['side'];
+    message: string;
+  }>();
   const [enterprisePrompt, setEnterprisePrompt] = useState<{
     id: string;
     name: string;
@@ -114,7 +117,7 @@ const BrowserApp = ({
   };
   const showConnections = (side: 'left' | 'right') => {
     setTargetSide(side);
-    setEnterpriseProblem('');
+    setEnterpriseProblem(undefined);
     setDialog('connections');
   };
   const denyEnterprise = (pane: Pane, id: string, reconnectId?: string) => {
@@ -122,7 +125,7 @@ const BrowserApp = ({
       pane.forgetPausedEnterprise(reconnectId, id);
       setFailure(t('web.enterpriseDenied'));
     }
-    setEnterpriseProblem('web.enterpriseDenied');
+    setEnterpriseProblem({ side: pane.side, message: 'web.enterpriseDenied' });
     void enterpriseCatalog.refresh();
   };
   const openEnterprise = async (
@@ -135,7 +138,7 @@ const BrowserApp = ({
     const controller = new AbortController();
     enterpriseRequest.current = controller;
     setEnterpriseConnecting(true);
-    setEnterpriseProblem('');
+    setEnterpriseProblem(undefined);
     setFailure('');
     setNotice('');
     const catalog =
@@ -167,7 +170,7 @@ const BrowserApp = ({
       }
       const message =
         status === 503 ? 'web.enterpriseUnavailable' : 'web.enterpriseConnectionFailed';
-      setEnterpriseProblem(message);
+      setEnterpriseProblem({ side: pane.side, message });
       if (reconnectId) setFailure(t(message));
     } finally {
       if (enterpriseRequest.current === controller) {
@@ -176,6 +179,16 @@ const BrowserApp = ({
       }
     }
   };
+  const corporateControls = (pane: Pane): EnterpriseLibraryControls => ({
+    status: enterpriseCatalog.status,
+    connecting: enterpriseConnecting,
+    problem: enterpriseProblem?.side === pane.side ? enterpriseProblem.message : '',
+    onConnect: (id, name) => void openEnterprise(pane, id, name),
+    onRefresh: () => {
+      setEnterpriseProblem(undefined);
+      void enterpriseCatalog.refresh();
+    },
+  });
   const closeTab = (pane: Pane, id: string, source: Source | undefined) => {
     if (source && transfers.isUsing(source)) {
       if (window.confirm(t('web.closeInUse')))
@@ -349,7 +362,8 @@ const BrowserApp = ({
                 onClose={(id, source) => closeTab(pane, id, source)}
                 onTerminal={(session) => setTerminal(session)}
                 onConnect={() => showConnections(pane.side)}
-                library={enterprise ? emptyLibrary : snapshot}
+                library={snapshot}
+                {...(enterprise && { corporate: corporateControls(pane) })}
                 onOpenProfile={(id) => openProfile(id, pane.side)}
                 onCopy={(entries, move) => copy(pane, other, entries, move)}
                 onDrag={(entries) => {
@@ -417,18 +431,7 @@ const BrowserApp = ({
           snapshot={snapshot}
           settings={settings}
           desktop={desktop}
-          {...(enterprise && {
-            enterprise: {
-              status: enterpriseCatalog.status,
-              connecting: enterpriseConnecting,
-              problem: enterpriseProblem,
-              onConnect: (id: string, name: string) => void openEnterprise(target, id, name),
-              onRefresh: () => {
-                setEnterpriseProblem('');
-                void enterpriseCatalog.refresh();
-              },
-            },
-          })}
+          {...(enterprise && { enterprise: corporateControls(target) })}
           applyImport={applyImport}
           onImportError={setFailure}
           activeSession={

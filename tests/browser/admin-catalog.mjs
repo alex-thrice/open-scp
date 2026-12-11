@@ -120,6 +120,7 @@ export async function verifyCatalog({ alice, bob, database, gateway, grant }) {
       await grant('connection', data.id);
     return data;
   };
+  await alice.getByRole('button', { name: 'Создать', exact: true }).click();
   await alice.getByRole('button', { name: 'Новая папка', exact: true }).click();
   await alice.getByLabel('Название папки').fill('Stage 6 UI folder');
   const [createdFolder] = await Promise.all([
@@ -130,7 +131,6 @@ export async function verifyCatalog({ alice, bob, database, gateway, grant }) {
   ]);
   await grant('folder', (await createdFolder.json()).id);
   await alice.reload();
-  await alice.getByRole('button', { name: 'Каталог', exact: true }).click();
   await expect(alice.getByText('Stage 6 UI folder', { exact: true })).toBeVisible();
   const overview = await publicCall('GET', '', 200);
   const uiFolder = overview.folders.find((item) => item.name === 'Stage 6 UI folder');
@@ -275,13 +275,10 @@ export async function verifyCatalog({ alice, bob, database, gateway, grant }) {
     'Credential table contains plaintext',
   );
   await alice.reload();
-  await alice.getByRole('button', { name: 'Каталог', exact: true }).click();
   await expect(alice.getByText('Stage 6 root SFTP', { exact: true })).toBeVisible();
+  await expect(alice.getByRole('button', { name: 'Stage 6 folder', exact: true })).toBeVisible();
   await expect(
-    alice.getByLabel('Папки').getByRole('cell', { name: 'Stage 6 folder', exact: true }),
-  ).toBeVisible();
-  await expect(
-    alice.getByLabel('Подключения').getByRole('cell', { name: 'Stage 6 folder', exact: true }),
+    alice.getByRole('button', { name: 'Stage 6 folder SFTP', exact: true }),
   ).toBeVisible();
   const connections = [root.id, child.id, copied.id, scp.id, webDav.id, s3.id];
   await database.query(
