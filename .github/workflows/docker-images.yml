@@ -1,0 +1,161 @@
+name: Publish Docker images
+
+on:
+  workflow_run:
+    workflows: [Release packages]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published GitHub release tag (for example v1.1.0)
+        required: true
+        type: string
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/docker-images.yml
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Resolve the published release
+    if: >-
+      (github.event_name != 'workflow_run' && github.ref == 'refs/heads/master') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.select.outputs.tag }}
+      version: ${{ steps.select.outputs.version }}
+    steps:
+      - name: Select a stable release
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag || github.event.workflow_run.head_branch }}
+        run: |
+          release_tag="$REQUESTED_TAG"
+          if [[ -z "$release_tag" && "$GITHUB_EVENT_NAME" == push ]]; then
+            release_tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          fi
+          if [[ ! "$release_tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+              echo "Docker release images are published for stable vX.Y.Z releases."
+              exit 0
+            fi
+            echo "Expected a published stable vX.Y.Z release tag." >&2
+            exit 1
+          fi
+
+          gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName |
+            jq -e --arg tag "$release_tag" '.tagName == $tag and (.isDraft or .isPrerelease | not)' >/dev/null
+          printf 'tag=%s\nversion=%s\n' "$release_tag" "${release_tag#v}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Build, test and publish all three Docker images
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    concurrency:
+      group: docker-release-images-${{ needs.release.outputs.version }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      IMAGE_NAMESPACE: docker.io/alexthrice
+    steps:
+      - name: Check out publication checks
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check out the release sources
+        uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ needs.release.outputs.tag }}
+          path: release-source
+          persist-credentials: false
+      - name: Check the release version and source revision
+        id: source
+        shell: bash
+        env:
+          PACKAGED_REVISION: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          revision=$(git -C release-source rev-parse HEAD)
+          test -z "$PACKAGED_REVISION" || test "$PACKAGED_REVISION" = "$revision"
+          test "$(node -p "require('./release-source/package.json').version")" = "$VERSION"
+          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+      - name: Build and verify the release images
+        shell: bash
+        env:
+          REVISION: ${{ steps.source.outputs.revision }}
+        run: |
+          for target in web admin-api admin-ui; do
+            component="$target"
+            if [[ "$target" == admin-api ]]; then
+              component='admin'
+            fi
+
+            image="$IMAGE_NAMESPACE/openscp-$component:$VERSION"
+            docker build --platform linux/amd64 --file "release-source/Dockerfile.$target" --tag "$image" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$REVISION" \
+              --label "org.opencontainers.image.version=$VERSION" release-source
+            bash scripts/check-docker-image.sh "$component" "$image"
+          done
+      - name: Publish and verify the versioned tags
+        shell: bash
+        env:
+          REVISION: ${{ steps.source.outputs.revision }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          : "${DOCKERHUB_USERNAME:?Set the DOCKERHUB_USERNAME repository variable}"
+          : "${DOCKERHUB_TOKEN:?Set the DOCKERHUB_TOKEN repository secret}"
+
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+
+          verify_config() {
+            jq -e --arg revision "$REVISION" --arg version "$VERSION" '
+              .os == "linux" and .architecture == "amd64" and
+              .config.Labels["org.opencontainers.image.revision"] == $revision and
+              .config.Labels["org.opencontainers.image.version"] == $version
+            ' >/dev/null
+          }
+
+          pending=()
+          for component in web admin admin-ui; do
+            image="$IMAGE_NAMESPACE/openscp-$component:$VERSION"
+            if config=$(docker buildx imagetools inspect --format '{{json .Image}}' "$image" 2>"$DOCKER_CONFIG/inspect-error"); then
+              if ! verify_config <<< "$config"; then
+                echo "Refusing to overwrite an existing version with different source metadata: $image" >&2
+                exit 1
+              fi
+              echo "Already published from the release commit: $image"
+            elif grep -Eiq 'not found|manifest unknown' "$DOCKER_CONFIG/inspect-error"; then
+              pending+=("$image")
+            else
+              cat "$DOCKER_CONFIG/inspect-error" >&2
+              exit 1
+            fi
+          done
+
+          for image in "${pending[@]}"; do
+            docker push "$image"
+          done
+
+          docker logout
+          printf '### Published images\n\n' >> "$GITHUB_STEP_SUMMARY"
+          for component in web admin admin-ui; do
+            image="$IMAGE_NAMESPACE/openscp-$component:$VERSION"
+            docker buildx imagetools inspect --format '{{json .Image}}' "$image" | verify_config
+            digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image")
+            printf -- '- %s@%s\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done

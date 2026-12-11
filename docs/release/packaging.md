@@ -103,6 +103,16 @@ Release и прикладывает Windows, Linux и macOS пакеты. Анг
 Архитектура Mac проверяется явно, без молчаливого перехода на Rosetta.
 Выбранные labels сверены с [таблицей GitHub runners](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job).
 
+После успешной публикации GitHub Release workflow [Publish Docker images](../../.github/workflows/docker-images.yml)
+собирает и проверяет Web, Admin API и Admin UI для `linux/amd64` из коммита релизного тега.
+Образы публикуются в Docker Hub как `alexthrice/openscp-web`, `alexthrice/openscp-admin` и
+`alexthrice/openscp-admin-ui` с версией без префикса, например `1.1.0`. Workflow использует
+переменную `DOCKERHUB_USERNAME` и секрет `DOCKERHUB_TOKEN` с правом записи в эти репозитории.
+Для повторной публикации выберите **Run workflow** на ветке `master` и укажите тег уже
+опубликованного GitHub Release, например `v1.1.0`. После обновления самого workflow на `master`
+он сверяет образы последнего стабильного релиза. Повторный запуск проверяет уже опубликованные
+образы той же версии по SHA исходного коммита и загружает недостающие.
+
 Linux CI поднимает реальные OpenSSH/MinIO, проверяет upload/download обоих протоколов и
 повторное подключение после рестарта. Windows/macOS hosted CI проверяет запуск, IPC,
 сохранение и decrypt canary после рестарта; сетевые smoke запускаются отдельно с fixtures.

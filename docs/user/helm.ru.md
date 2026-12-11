@@ -117,4 +117,4 @@ kubectl -n openscp get services,ingresses
 
 [Основной workflow CI](../../.github/workflows/ci.yml) собирает для `linux/amd64` образы Web, Admin API и Admin UI из `Dockerfile.web`, `Dockerfile.admin-api` и `Dockerfile.admin-ui`.
 
-Для каждого развёртывания опубликуйте использованные образы и теги в доступном кластерам реестре по своей процедуре релиза. Сборка образов в CI и публикация в реестр выполняются отдельно. Существующий ручной сценарий публикации тестового Web обслуживает только этот образ.
+После публикации стабильного GitHub Release [релизный workflow](../../.github/workflows/docker-images.yml) публикует все три образа в Docker Hub. Укажите версию выпуска без префикса в `web.image.tag`, `adminApi.image.tag` и `adminUi.image.tag`, например `1.1.0`. Для собственной сборки укажите доступный кластеру реестр и тег в `image.repository` и `image.tag` каждого компонента.
