@@ -19,8 +19,10 @@ const directoryPage = {
   refreshedAt: '2026-12-10T00:00:00.000Z',
 };
 const keycloak = {
-  authorizationUrl: async (_callback, challenge) =>
-    new URL(issuer + '/login?state=' + challenge.state),
+  authorizationUrl: async (callback, challenge) =>
+    new URL(
+      issuer + '/login?' + new URLSearchParams({ state: challenge.state, callback: callback.href }),
+    ),
   redeem: async () => ({
     identity: { issuer, subject: 'admin-1' },
     accessToken: 'internal-token',
@@ -41,8 +43,14 @@ afterEach(async () => {
 
 const run = async (
   prefix = 'openscp-admin',
-  options: { staticRoot?: URL; draining?: AbortSignal } = {},
+  options: {
+    staticRoot?: URL;
+    draining?: AbortSignal;
+    pathBase?: string;
+    apiPathBase?: string;
+  } = {},
 ) => {
+  const { pathBase = '', apiPathBase = '', ...handlerOptions } = options;
   const resolved = {
     identityStatus: 200,
     healthStatus: 200,
@@ -55,27 +63,26 @@ const run = async (
   };
   const transport = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input));
-    if (url.pathname === '/health/ready') {
+    if (!url.pathname.startsWith(apiPathBase + '/')) return new Response(null, { status: 404 });
+    const path = url.pathname.slice(apiPathBase.length);
+    if (path === '/health/ready') {
       return (
         resolved.healthProbe?.() ??
         Response.json({ status: 'ok' }, { status: resolved.healthStatus })
       );
     }
-    if (url.pathname.startsWith('/api/v1/admin/catalog/') && resolved.catalog)
-      return resolved.catalog();
+    if (path.startsWith('/api/v1/admin/catalog/') && resolved.catalog) return resolved.catalog();
     if (
-      (url.pathname.startsWith('/api/v1/admin/access/') ||
-        url.pathname.startsWith('/api/v1/admin/assignments')) &&
+      (path.startsWith('/api/v1/admin/access/') || path.startsWith('/api/v1/admin/assignments')) &&
       resolved.access
     )
       return resolved.access();
     if (
-      (url.pathname.startsWith('/api/v1/admin/audit') ||
-        url.pathname.startsWith('/api/v1/admin/sessions')) &&
+      (path.startsWith('/api/v1/admin/audit') || path.startsWith('/api/v1/admin/sessions')) &&
       resolved.operations
     )
       return resolved.operations();
-    if (url.pathname.startsWith('/api/v1/admin/directory/')) {
+    if (path.startsWith('/api/v1/admin/directory/')) {
       return resolved.directoryStatus === 200
         ? Response.json({ ...directoryPage, ignored: 'untrusted-extra-field' })
         : Response.json(
@@ -96,7 +103,14 @@ const run = async (
       },
     );
   });
-  const authentication = new WebAuthentication(keycloak, origin, Date.now, undefined, prefix);
+  const publicUrl = new URL(origin + pathBase + '/');
+  const authentication = new WebAuthentication(
+    keycloak,
+    publicUrl.href,
+    Date.now,
+    undefined,
+    prefix,
+  );
   const server = createServer();
   server.listen(0, '127.0.0.1');
   close.push(() => new Promise((resolve) => server.close(() => resolve())));
@@ -106,12 +120,12 @@ const run = async (
     'request',
     createAdminUiHandler({
       authentication,
-      publicUrl: new URL(origin),
-      apiUrl: new URL('http://admin:8080'),
+      publicUrl,
+      apiUrl: new URL('http://admin:8080' + apiPathBase),
       staticRoot: new URL('../../src/admin-ui/', import.meta.url),
       transport,
       listenPort: port,
-      ...options,
+      ...handlerOptions,
     }),
   );
   const call = (
@@ -160,17 +174,18 @@ const run = async (
         .end(payload);
     });
   const signIn = async () => {
-    const initial = await call('/auth/login');
+    const initial = await call(pathBase + '/auth/login');
     expect(initial.status).toBe(303);
     expect(initial.cookies[0]).toMatch(new RegExp(`^__Host-${prefix}-oidc=`));
     const state = new URL(initial.location).searchParams.get('state');
-    const callback = await call('/auth/callback?state=' + state + '&code=fake', {
+    const callback = await call(pathBase + '/auth/callback?state=' + state + '&code=fake', {
       Cookie: initial.cookies[0]?.split(';')[0] ?? '',
     });
     expect(callback.status).toBe(303);
+    expect(callback.location).toBe(pathBase + '/');
     const cookie = callback.cookies[1]?.split(';')[0] ?? '';
     expect(cookie).toMatch(new RegExp(`^__Host-${prefix}-session=`));
-    const bootstrap = await call('/auth/me', { Cookie: cookie, 'X-OpenSCP': '1' });
+    const bootstrap = await call(pathBase + '/auth/me', { Cookie: cookie, 'X-OpenSCP': '1' });
     expect(bootstrap.status).toBe(200);
     const { sessionVersion } = JSON.parse(bootstrap.body) as { sessionVersion: string };
     expect(sessionVersion).not.toBe(cookie.split('=')[1]);
@@ -183,6 +198,62 @@ const run = async (
 };
 
 describe('Admin UI BFF', () => {
+  it('mounts the console, sign-in flow, API proxy, and health probes under configured paths', async () => {
+    const pathBase = '/ops/console';
+    const apiPathBase = '/services/admin';
+    const { call, port, signIn, transport } = await run('openscp-admin', { pathBase, apiPathBase });
+
+    expect(await call(pathBase + '?source=site')).toMatchObject({
+      status: 308,
+      location: pathBase + '/?source=site',
+    });
+    expect(await call('/')).toMatchObject({ status: 404 });
+    expect(await call(pathBase + '-other/')).toMatchObject({ status: 404 });
+    expect(await call(pathBase + '/', { Host: 'different.example.test' })).toMatchObject({
+      status: 403,
+    });
+    expect(await call(pathBase + '/')).toMatchObject({
+      status: 200,
+      body: expect.stringContaining(`<meta name="openscp-path-base" content="${pathBase}">`),
+    });
+    expect(await call('/auth/login')).toMatchObject({ status: 404 });
+    const login = await call(pathBase + '/auth/login');
+    expect(new URL(login.location).searchParams.get('callback')).toBe(
+      origin + pathBase + '/auth/callback',
+    );
+    expect(await call(pathBase + '/auth/signed-out')).toMatchObject({
+      status: 303,
+      location: pathBase + '/',
+    });
+
+    expect(await call(pathBase + '/health/ready', { Host: '127.0.0.1:' + port })).toMatchObject({
+      status: 200,
+    });
+    expect(await call('/health/ready')).toMatchObject({ status: 404 });
+    expect(transport).toHaveBeenLastCalledWith(
+      new URL('http://admin:8080' + apiPathBase + '/health/ready'),
+      expect.objectContaining({ redirect: 'error' }),
+    );
+    const { headers } = await signIn();
+    expect(await call(pathBase + me, headers)).toMatchObject({ status: 200 });
+    expect(transport).toHaveBeenLastCalledWith(
+      new URL('http://admin:8080' + apiPathBase + me),
+      expect.objectContaining({
+        headers: { Accept: 'application/json', Authorization: 'Bearer internal-token' },
+      }),
+    );
+    const logout = await call(
+      pathBase + '/auth/logout',
+      { ...headers, Origin: origin, Accept: 'application/json' },
+      'POST',
+    );
+    expect(logout.status).toBe(200);
+    const { location } = JSON.parse(logout.body) as { location: string };
+    expect(new URL(location).searchParams.get('return')).toBe(
+      origin + pathBase + '/auth/signed-out',
+    );
+  });
+
   it('only serves direct GET and HEAD health probes under the public or loopback Host', async () => {
     const { call, port, transport } = await run();
     expect(await call('/health/live', {}, 'HEAD')).toMatchObject({ status: 200, body: '' });
@@ -549,6 +620,48 @@ describe('Admin UI BFF', () => {
     expect(() =>
       parseAdminUiConfiguration({ ...base, OPENSCP_ADMIN_UI_LISTEN_PORT: '65536' }),
     ).toThrow('OPENSCP_ADMIN_UI_LISTEN_PORT');
+  });
+
+  it('selects default mount paths and validates explicit public path and root overrides', () => {
+    const base = {
+      OPENSCP_ADMIN_ISSUER: issuer,
+      OPENSCP_ADMIN_UI_PUBLIC_URL: origin,
+      OPENSCP_ADMIN_API_URL: 'http://admin:8080/admin',
+    };
+    expect(parseAdminUiConfiguration(base)).toMatchObject({
+      pathBase: '/admin-ui',
+      publicUrl: new URL(origin + '/admin-ui/'),
+      apiUrl: new URL('http://admin:8080/admin'),
+    });
+    expect(
+      parseAdminUiConfiguration({
+        ...base,
+        OPENSCP_ADMIN_UI_PATH_BASE: '/ops/console/',
+        OPENSCP_ADMIN_UI_PUBLIC_URL: origin + '/ops/console',
+        OPENSCP_ADMIN_API_URL: 'https://api.example.test/internal/admin/',
+      }),
+    ).toMatchObject({
+      pathBase: '/ops/console',
+      publicUrl: new URL(origin + '/ops/console/'),
+      apiUrl: new URL('https://api.example.test/internal/admin/'),
+    });
+    expect(
+      parseAdminUiConfiguration({
+        ...base,
+        OPENSCP_ADMIN_UI_PATH_BASE: '/',
+        OPENSCP_ADMIN_API_URL: 'http://admin:8080',
+      }),
+    ).toMatchObject({
+      pathBase: '',
+      publicUrl: new URL(origin),
+      apiUrl: new URL('http://admin:8080'),
+    });
+    expect(() =>
+      parseAdminUiConfiguration({ ...base, OPENSCP_ADMIN_UI_PUBLIC_URL: origin + '/other' }),
+    ).toThrow('OPENSCP_ADMIN_UI_PUBLIC_URL');
+    expect(() =>
+      parseAdminUiConfiguration({ ...base, OPENSCP_ADMIN_UI_PATH_BASE: '//other' }),
+    ).toThrow('OPENSCP_ADMIN_UI_PATH_BASE');
   });
 
   it('validates assignment mutations and forwards only the authenticated token and documented fields', async () => {

@@ -43,7 +43,7 @@ const start = async () => {
   let protectedWeb: ProtectedWeb | undefined;
   if (configuration.mode === 'authenticated' || configuration.mode === 'enterprise') {
     const publicUrl = configuration.publicUrl;
-    if (!publicUrl || new URL(publicUrl).pathname !== '/') {
+    if (!publicUrl) {
       return abortStartup('startup.configuration_invalid', ['OPENSCP_PUBLIC_URL']);
     }
     const master = process.env.OPENSCP_WEB_STORAGE_SECRET;
@@ -95,9 +95,9 @@ const start = async () => {
     }
   }
 
-  const handler = createWebHandler(protectedWeb);
+  const handler = createWebHandler(protectedWeb, configuration.pathBase);
   const server = createServer((request, response) => {
-    logger.observe(request, response);
+    logger.observe(request, response, configuration.pathBase);
     void handler(request, response).catch(() => {
       logger.write('error', 'http.handler_failed');
       if (response.headersSent) response.destroy();

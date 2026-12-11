@@ -24,11 +24,11 @@ case "$1" in
     trap cleanup EXIT
 
     origin="http://$(docker port "$container" 8080/tcp)"
-    html=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 10 "$origin/")
+    html=$(curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 10 "$origin/web/")
     grep -Fq '<title>OpenSCP</title>' <<< "$html"
-    asset=$(sed -nE 's#.*src="(/assets/[^"]+\.js)".*#\1#p' <<< "$html")
+    asset=$(sed -nE 's#.*src="\./(assets/[^"]+\.js)".*#\1#p' <<< "$html")
     test -n "$asset"
-    curl -fsS --max-time 10 "$origin$asset" >/dev/null
+    curl -fsS --max-time 10 "$origin/web/$asset" >/dev/null
     exit 0
     ;;
   admin)

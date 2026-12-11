@@ -34,10 +34,13 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["https://127.0.0.1:8790/auth/callback"],
+      "redirectUris": [
+        "https://127.0.0.1:8790/auth/callback",
+        "https://127.0.0.1:8790/web/auth/callback"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://127.0.0.1:8790/auth/signed-out"
+        "post.logout.redirect.uris": "https://127.0.0.1:8790/auth/signed-out##https://127.0.0.1:8790/web/auth/signed-out"
       },
       "protocolMappers": [
         {
@@ -103,10 +106,13 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["https://127.0.0.1:8792/auth/callback"],
+      "redirectUris": [
+        "https://127.0.0.1:8792/auth/callback",
+        "https://127.0.0.1:8792/admin-ui/auth/callback"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://127.0.0.1:8792/auth/signed-out"
+        "post.logout.redirect.uris": "https://127.0.0.1:8792/auth/signed-out##https://127.0.0.1:8792/admin-ui/auth/signed-out"
       },
       "protocolMappers": [
         {

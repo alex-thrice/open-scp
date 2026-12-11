@@ -3,6 +3,7 @@ import pg from 'pg';
 import { z } from 'zod';
 import { createAdminMonitoring, parseAdminMetricsPort } from '../admin-server/monitoring';
 import { createBackendLogger } from '../server-common/backend-logging';
+import { readPathBase } from '../shared/path-base';
 import { createAdminAuthenticator } from './authorization';
 import { createPostgresCatalogAccess } from './catalog-access';
 import { createCatalogCheckGateway } from './catalog-check';
@@ -90,6 +91,13 @@ if (migrating) {
     });
   }
 } else {
+  const pathBase = (() => {
+    try {
+      return readPathBase(process.env.OPENSCP_ADMIN_PATH_BASE, '/admin');
+    } catch {
+      return stop('startup.configuration_invalid', ['OPENSCP_ADMIN_PATH_BASE']);
+    }
+  })();
   const issuer = issuerUrl.safeParse(process.env.OPENSCP_ADMIN_ISSUER);
   if (!issuer.success) stop('startup.configuration_invalid', ['OPENSCP_ADMIN_ISSUER']);
   const configuredIds = process.env.OPENSCP_ADMIN_AUTHORIZED_CLIENT_IDS;
@@ -238,6 +246,7 @@ if (migrating) {
   const handler = withSwaggerUi(
     createAdminHandler({
       repository,
+      pathBase,
       drainSignal: drain.signal,
       authenticate,
       catalogManager,
@@ -258,10 +267,11 @@ if (migrating) {
         : {}),
       ...(directory ? { directory } : {}),
     }),
+    pathBase,
   );
   const server = createServer((request, response) => {
-    logger.observe(request, response);
-    monitoring?.observe(request, response);
+    logger.observe(request, response, pathBase);
+    monitoring?.observe(request, response, pathBase);
     void handler(request, response).catch(() => {
       logger.write('error', 'http.handler_failed');
       if (response.headersSent) response.destroy();

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AccessAuditInput } from '@shared/enterprise-operations';
+import { readPathBase, stripPathBase } from '../shared/path-base';
 import type { CorporateSessionContext } from './enterprise-lifecycle';
 import type {
   AuthenticationProvider,
@@ -59,6 +60,7 @@ export class WebAuthentication {
   private readonly sessionCookie: string;
   private readonly origin: string;
   private readonly host: string;
+  private readonly pathBase: string;
   private readonly callback: URL;
   private readonly signedOut: URL;
   private readonly pending = new Map<string, PendingLogin>();
@@ -83,8 +85,9 @@ export class WebAuthentication {
     }
     this.origin = url.origin;
     this.host = url.host;
-    this.callback = new URL('/auth/callback', this.origin);
-    this.signedOut = new URL('/auth/signed-out', this.origin);
+    this.pathBase = readPathBase(url.pathname, '/');
+    this.callback = new URL(this.pathBase + '/auth/callback', this.origin);
+    this.signedOut = new URL(this.pathBase + '/auth/signed-out', this.origin);
     setInterval(() => {
       this.prune(this.pending);
       this.pruneSessions();
@@ -132,7 +135,9 @@ export class WebAuthentication {
     enterprise = false,
   ): Promise<boolean> {
     const url = URL.parse(request.url ?? '/', this.origin);
-    if (!url || url.origin !== this.origin || !url.pathname.startsWith('/auth/')) return false;
+    if (!url || url.origin !== this.origin) return false;
+    const path = stripPathBase(url.pathname, this.pathBase);
+    if (!path?.startsWith('/auth/')) return false;
 
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Referrer-Policy', 'no-referrer');
@@ -144,11 +149,11 @@ export class WebAuthentication {
     }
 
     try {
-      if (request.method === 'GET' && url.pathname === '/auth/login') {
+      if (request.method === 'GET' && path === '/auth/login') {
         await this.begin(request, response);
-      } else if (request.method === 'GET' && url.pathname === '/auth/callback') {
+      } else if (request.method === 'GET' && path === '/auth/callback') {
         await this.complete(request, response, url);
-      } else if (request.method === 'GET' && url.pathname === '/auth/me') {
+      } else if (request.method === 'GET' && path === '/auth/me') {
         const session = await this.activeSession(request);
         if (!session) {
           response.writeHead(401, { 'X-OpenSCP-Auth-Required': '1' }).end();
@@ -167,14 +172,14 @@ export class WebAuthentication {
             }),
           );
         }
-      } else if (request.method === 'POST' && url.pathname === '/auth/logout') {
+      } else if (request.method === 'POST' && path === '/auth/logout') {
         this.logout(request, response);
-      } else if (request.method === 'GET' && url.pathname === '/auth/failed') {
+      } else if (request.method === 'GET' && path === '/auth/failed') {
         response
           .writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8' })
           .end('Вход не выполнен.');
-      } else if (request.method === 'GET' && url.pathname === '/auth/signed-out') {
-        redirect(response, '/');
+      } else if (request.method === 'GET' && path === '/auth/signed-out') {
+        redirect(response, this.pathBase + '/');
       } else {
         response.writeHead(404).end();
       }
@@ -218,7 +223,7 @@ export class WebAuthentication {
       url.searchParams.get('state') !== pending.challenge.state ||
       url.searchParams.getAll('code').length !== 1
     ) {
-      redirect(response, '/auth/failed');
+      redirect(response, this.pathBase + '/auth/failed');
       return;
     }
     pending.consumed = true;
@@ -228,7 +233,7 @@ export class WebAuthentication {
       callback.search = url.search;
       tokens = await this.provider.redeem(callback, pending.challenge);
       if (this.pending.get(id) !== pending || pending.expiresAt <= this.now()) {
-        redirect(response, '/auth/failed');
+        redirect(response, this.pathBase + '/auth/failed');
         return;
       }
     } catch {
@@ -242,7 +247,7 @@ export class WebAuthentication {
           reason: 'authentication_failed',
         });
       }
-      redirect(response, '/auth/failed');
+      redirect(response, this.pathBase + '/auth/failed');
       return;
     } finally {
       this.pending.delete(id);
@@ -251,7 +256,7 @@ export class WebAuthentication {
     const previous = readCookie(request, this.sessionCookie);
     if (previous) this.endSession(previous);
     if (this.sessions.size >= maxSessions) {
-      redirect(response, '/auth/failed');
+      redirect(response, this.pathBase + '/auth/failed');
       return;
     }
     const newSession = identifier();
@@ -280,7 +285,7 @@ export class WebAuthentication {
       cookie(this.loginCookie, '', 0),
       cookie(this.sessionCookie, newSession, sessionLifetime),
     ]);
-    redirect(response, '/');
+    redirect(response, this.pathBase + '/');
   }
 
   private logout(request: IncomingMessage, response: ServerResponse) {
@@ -307,7 +312,9 @@ export class WebAuthentication {
       cookie(this.sessionCookie, '', 0),
       cookie(this.loginCookie, '', 0),
     ]);
-    const location = hadSession ? this.provider.logoutUrl(this.signedOut).href : '/';
+    const location = hadSession
+      ? this.provider.logoutUrl(this.signedOut).href
+      : this.pathBase + '/';
     if (request.headers.accept === 'application/json') {
       response
         .writeHead(200, { 'Content-Type': 'application/json' })

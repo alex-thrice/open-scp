@@ -55,8 +55,8 @@ const handler = createAdminUiHandler({
   staticRoot: new URL('../admin-ui/', import.meta.url),
 });
 const server = createServer((request, response) => {
-  logger.observe(request, response);
-  monitoring.observe(request, response);
+  logger.observe(request, response, configuration.pathBase);
+  monitoring.observe(request, response, configuration.pathBase);
   void handler(request, response).catch(() => {
     logger.write('error', 'http.handler_failed');
     if (response.headersSent) response.destroy();

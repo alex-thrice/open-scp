@@ -9,6 +9,7 @@ import {
   sessionFetch,
   sessionSignal,
 } from './browserSession';
+import { webPath } from './webPath';
 
 export interface RemoteSession {
   sessionId: string;
@@ -112,7 +113,7 @@ export const saveInBrowser = async (id: string, entry: LocalDirectoryEntry) => {
   const response = await request('save', id, { path: entry.path });
   const { ticket } = await response.json();
   const link = document.createElement('a');
-  link.href = '/api/remote/file?' + new URLSearchParams({ ticket });
+  link.href = webPath('/api/remote/file?' + new URLSearchParams({ ticket }));
   link.download = entry.name;
   link.click();
 };
@@ -220,12 +221,14 @@ export const upload = (
     const transfer = new XMLHttpRequest();
     transfer.open(
       'PUT',
-      '/api/remote/upload?' +
-        new URLSearchParams({
-          path,
-          overwrite: String(overwrite),
-          expectedSize: String(file.size),
-        }),
+      webPath(
+        '/api/remote/upload?' +
+          new URLSearchParams({
+            path,
+            overwrite: String(overwrite),
+            expectedSize: String(file.size),
+          }),
+      ),
     );
     for (const [key, value] of Object.entries(sessionHeaders(id)))
       transfer.setRequestHeader(key, value);

@@ -37,6 +37,7 @@ services:
       dockerfile: Dockerfile.web
     environment:
       - OPENSCP_LOG_LEVEL
+      - OPENSCP_WEB_PATH_BASE=${OPENSCP_WEB_PATH_BASE:-/}
       - OPENSCP_AUTH_PROVIDER
       - OPENSCP_AUTH_ISSUER
       - OPENSCP_AUTH_CLIENT_ID
@@ -57,6 +58,7 @@ services:
       dockerfile: Dockerfile.admin-api
     environment:
       - OPENSCP_LOG_LEVEL
+      - OPENSCP_ADMIN_PATH_BASE=${OPENSCP_ADMIN_PATH_BASE:-/}
       - OPENSCP_ADMIN_DATABASE_URL
       - OPENSCP_ADMIN_ISSUER
       - OPENSCP_ADMIN_UI_CLIENT_ID
@@ -82,7 +84,10 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+        - >-
+          const base = process.env.OPENSCP_ADMIN_PATH_BASE;
+          const path = base.endsWith('/') ? base : base + '/';
+          fetch('http://127.0.0.1:8080' + path + 'health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1));
       interval: 5s
       timeout: 4s
       retries: 12
@@ -95,11 +100,12 @@ services:
       dockerfile: Dockerfile.admin-ui
     environment:
       - OPENSCP_LOG_LEVEL
+      - OPENSCP_ADMIN_UI_PATH_BASE=${OPENSCP_ADMIN_UI_PATH_BASE:-/}
       - OPENSCP_ADMIN_ISSUER
       - OPENSCP_ADMIN_UI_PUBLIC_URL
       - OPENSCP_ADMIN_UI_CLIENT_ID
       - OPENSCP_ADMIN_UI_CLIENT_SECRET
-      - OPENSCP_ADMIN_API_URL=${OPENSCP_ADMIN_API_URL:-http://admin:8080}
+      - OPENSCP_ADMIN_API_URL=${OPENSCP_ADMIN_API_URL:-http://admin:8080${OPENSCP_ADMIN_PATH_BASE:-/}}
       - OPENSCP_ADMIN_METRICS_PORT=9464
     expose: ['9464']
     ports:
@@ -113,7 +119,10 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+        - >-
+          const base = process.env.OPENSCP_ADMIN_UI_PATH_BASE;
+          const path = base.endsWith('/') ? base : base + '/';
+          fetch('http://127.0.0.1:8080' + path + 'health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1));
       interval: 5s
       timeout: 4s
       retries: 12

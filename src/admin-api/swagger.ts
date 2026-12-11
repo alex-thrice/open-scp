@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { stripPathBase } from '../shared/path-base';
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => unknown;
 
@@ -10,32 +11,36 @@ const dist = dirname(require.resolve('swagger-ui-dist/package.json'));
 const css = join(dist, 'swagger-ui.css');
 const bundle = join(dist, 'swagger-ui-bundle.js');
 
-const page = `<!doctype html>
+const page = (pathBase: string) => `<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OpenSCP Admin API</title>
-  <link rel="stylesheet" href="/docs/swagger-ui.css">
+  <link rel="stylesheet" href="${pathBase}/docs/swagger-ui.css">
 </head>
 <body>
   <div id="swagger-ui"></div>
-  <script src="/docs/swagger-ui-bundle.js"></script>
-  <script src="/docs/initialize.js"></script>
+  <script src="${pathBase}/docs/swagger-ui-bundle.js"></script>
+  <script src="${pathBase}/docs/initialize.js"></script>
 </body>
 </html>`;
 
-const initialize = `window.ui = SwaggerUIBundle({
+const initialize = (pathBase: string) => `window.ui = SwaggerUIBundle({
   dom_id: '#swagger-ui',
-  url: '/openapi.json',
+  url: '${pathBase}/openapi.json',
   persistAuthorization: false,
   validatorUrl: null,
   layout: 'BaseLayout'
 });`;
 
-export const withSwaggerUi =
-  (handler: Handler) => async (request: IncomingMessage, response: ServerResponse) => {
-    const path = URL.parse(request.url ?? '/', 'http://admin.invalid')?.pathname;
+export const withSwaggerUi = (handler: Handler, pathBase = '') => {
+  const docsPage = page(pathBase);
+  const initializeScript = initialize(pathBase);
+  return async (request: IncomingMessage, response: ServerResponse) => {
+    const url = URL.parse(request.url ?? '/', 'http://admin.invalid');
+    const path =
+      url?.origin === 'http://admin.invalid' ? stripPathBase(url.pathname, pathBase) : undefined;
     if (
       path !== '/docs' &&
       path !== '/docs/' &&
@@ -58,15 +63,17 @@ export const withSwaggerUi =
       return;
     }
     if (path === '/docs') {
-      response.writeHead(308, { Location: '/docs/' }).end();
+      response.writeHead(308, { Location: pathBase + '/docs/' }).end();
       return;
     }
     if (path === '/docs/') {
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page);
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(docsPage);
       return;
     }
     if (path === '/docs/initialize.js') {
-      response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(initialize);
+      response
+        .writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' })
+        .end(initializeScript);
       return;
     }
     try {
@@ -83,3 +90,4 @@ export const withSwaggerUi =
         .end('{"error":"service_unavailable"}');
     }
   };
+};

@@ -10,6 +10,7 @@ const request = (
   statusCode = 200,
   method = 'GET',
   aborted = false,
+  pathBase = '',
 ) => {
   const incoming = {
     url,
@@ -23,7 +24,7 @@ const request = (
     body: 'fixture-private-body',
   } as unknown as IncomingMessage;
   const response = Object.assign(new EventEmitter(), { statusCode, writableFinished: !aborted });
-  logger.observe(incoming, response as unknown as ServerResponse);
+  logger.observe(incoming, response as unknown as ServerResponse, pathBase);
   if (!aborted) response.emit('finish');
   response.emit('close');
 };
@@ -41,6 +42,13 @@ const fixture = (level?: string) => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('structured backend logs', () => {
+  it('uses the same route labels when a base path is configured', () => {
+    const { logger, records } = fixture('debug');
+    request(logger, '/tools/web/api/remote/list', 200, 'POST', false, '/tools/web');
+    request(logger, '/tools/web-old/api/remote/list', 404, 'POST', false, '/tools/web');
+    expect(records().map((entry) => entry.route)).toEqual(['remote', 'other']);
+  });
+
   it('records a bounded route and server-generated request ID without raw request data', () => {
     const { logger, lines, records } = fixture('debug');
     request(

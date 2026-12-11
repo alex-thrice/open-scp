@@ -36,9 +36,12 @@ export class RequestError extends Error {
   }
 }
 
+export const adminUiPath = (path: string) =>
+  (document.querySelector<HTMLMetaElement>('meta[name="openscp-path-base"]')?.content ?? '') + path;
+
 export const call: AdminRequest = async (path, schema, options = {}) => {
   const { version, signal, method, body } = options;
-  const response = await fetch(path, {
+  const response = await fetch(adminUiPath(path), {
     credentials: 'same-origin',
     headers: {
       Accept: 'application/json',

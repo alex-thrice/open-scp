@@ -19,7 +19,8 @@ import {
 } from './workspace.mjs';
 
 const { fetch, AbortSignal } = globalThis;
-const origin = 'https://127.0.0.1:8790';
+const webPathBase = '/web';
+const webUrl = 'https://127.0.0.1:8790' + webPathBase;
 const catalog = '/api/v1/admin/catalog';
 const catalogPath = '/api/web/enterprise/catalog';
 const connectPath = '/api/web/enterprise/connect';
@@ -79,7 +80,7 @@ Server.prototype.listen = function(port, ...args) {
         NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
         OPENSCP_AUTH_ISSUER: issuer,
         OPENSCP_AUTH_CLIENT_ID: 'openscp-web-public',
-        OPENSCP_PUBLIC_URL: origin,
+        OPENSCP_PUBLIC_URL: webUrl,
         OPENSCP_WEB_STORAGE_SECRET: randomBytes(32).toString('base64url'),
         OPENSCP_ADMIN_URL: adminUrl,
         OPENSCP_ADMIN_SERVICE_TOKEN: serviceToken,
@@ -119,13 +120,15 @@ async function close(proxy) {
 async function request(page, path, body, sessionId, verb) {
   return page.evaluate(
     async ({ path, body, sessionId, verb }) => {
-      const info = await fetch('/auth/me', {
+      const pathBase =
+        globalThis.document.querySelector('meta[name="openscp-path-base"]')?.content ?? '';
+      const info = await fetch(pathBase + '/auth/me', {
         headers: { 'X-OpenSCP': '1' },
         signal: AbortSignal.timeout(6000),
       });
       if (!info.ok) return { status: info.status };
       const { sessionVersion } = await info.json();
-      const response = await fetch(path, {
+      const response = await fetch(pathBase + path, {
         method: verb ?? (body === undefined ? 'GET' : 'POST'),
         signal: AbortSignal.timeout(10000),
         headers: {
@@ -153,7 +156,7 @@ const refreshButton = (section) =>
 
 async function connectFromLibrary(page, section, profile, expected) {
   const [response] = await Promise.all([
-    page.waitForResponse(origin + connectPath),
+    page.waitForResponse(webUrl + connectPath),
     connectButton(section, profile.name).click(),
   ]);
   assert.equal(response.status(), expected);
@@ -206,7 +209,7 @@ async function verifyCorporateLibrary(alice, bob, profile, folder, nestedProfile
   const bobCorporate = corporateLibrary(bobDialog);
   await expect(bobDialog.getByRole('region')).toHaveCount(2);
   const [bobResponse] = await Promise.all([
-    bob.waitForResponse(origin + catalogPath),
+    bob.waitForResponse(webUrl + catalogPath),
     refreshButton(bobCorporate).click(),
   ]);
   assert.equal(bobResponse.status(), 200);
@@ -325,7 +328,7 @@ async function verifyPersonalCredentials({ alice, bob, change, grant, target, cr
     const library = corporateLibrary(await openConnections(alice));
     await refreshButton(library).click();
     const [response] = await Promise.all([
-      alice.waitForResponse(origin + connectPath, { timeout: 10000 }),
+      alice.waitForResponse(webUrl + connectPath, { timeout: 10000 }),
       connectButton(library, profile.name).click(),
     ]);
     assert.equal(response.status(), 409);
@@ -341,7 +344,7 @@ async function verifyPersonalCredentials({ alice, bob, change, grant, target, cr
   };
   const submit = async ({ dialog, scope }, profile, account, status = 200) => {
     const [response] = await Promise.all([
-      alice.waitForResponse(origin + connectPath, { timeout: 10000 }),
+      alice.waitForResponse(webUrl + connectPath, { timeout: 10000 }),
       dialog.getByRole('button', { name: 'Connect', exact: true }).click(),
     ]);
     assert.equal(response.status(), status);
@@ -397,7 +400,7 @@ async function verifyDisabledProfile(page, profile, disable) {
   await expect(button).toBeVisible();
   await disable();
   const [response] = await Promise.all([
-    page.waitForResponse(origin + connectPath, { timeout: 10000 }),
+    page.waitForResponse(webUrl + connectPath, { timeout: 10000 }),
     button.click(),
   ]);
   assert.equal(response.status(), 404);
@@ -532,6 +535,7 @@ export async function verifyEnterpriseWeb({
   tls,
   issuer,
   apiPort,
+  apiPathBase = '',
   grant,
   getAdminAccessToken,
   accessAdministrator,
@@ -628,7 +632,7 @@ export async function verifyEnterpriseWeb({
     await listen(apiProxy.server, 0);
     ssh.listen(0, host);
     await once(ssh, 'listening');
-    const adminUrl = 'https://127.0.0.1:' + apiProxy.server.address().port;
+    const adminUrl = 'https://127.0.0.1:' + apiProxy.server.address().port + apiPathBase;
     web = await startWeb({ issuer, adminUrl, serviceToken, checkToken });
     webProxy = proxy(tls, web.port);
     await listen(webProxy.server, 8790);
@@ -704,8 +708,8 @@ export async function verifyEnterpriseWeb({
     const bob = await context();
     alice.setDefaultTimeout(10000);
     bob.setDefaultTimeout(10000);
-    await loginWeb(alice, 'alice', origin);
-    await loginWeb(bob, 'bob', origin);
+    await loginWeb(alice, 'alice', webUrl);
+    await loginWeb(bob, 'bob', webUrl);
     const publicResponse = async (page, path, expected, body, sessionId) => {
       const result = await request(page, path, body, sessionId);
       assert.equal(result.status, expected, path);
@@ -734,7 +738,7 @@ export async function verifyEnterpriseWeb({
     assert.equal(connected.kind, 'sftp');
     assert.equal(handshakes, 1);
     await publicResponse(alice, '/api/remote/disconnect', 200, {}, connected.sessionId);
-    const probe = await fetch(origin + '/internal/v1/catalog/check', {
+    const probe = await fetch(webUrl + '/internal/v1/catalog/check', {
       method: 'POST',
       headers: {
         Authorization: 'Bearer ' + (await getAdminAccessToken()),

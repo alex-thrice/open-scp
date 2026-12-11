@@ -16,7 +16,7 @@ import { SessionsView } from './sessions';
 import { AccessView } from './access';
 import { CatalogWorkspace } from './catalog-workspace';
 import { DirectoryView } from './directory';
-import { call, RequestError } from './request';
+import { adminUiPath, call, RequestError } from './request';
 import './style.css';
 
 type Identity = z.infer<typeof adminIdentitySchema>;
@@ -360,7 +360,7 @@ export function App() {
             {access.kind === 'signed-out' && (
               <>
                 <p>Войдите с административной учётной записью, чтобы открыть консоль.</p>
-                <a className="primary" href="/auth/login">
+                <a className="primary" href={adminUiPath('/auth/login')}>
                   Войти через Keycloak
                 </a>
               </>

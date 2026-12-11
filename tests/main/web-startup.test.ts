@@ -56,6 +56,7 @@ beforeEach(() => {
     'OPENSCP_ADMIN_CHECK_SERVICE_TOKEN',
     'OPENSCP_PUBLIC_URL',
     'OPENSCP_WEB_HOST',
+    'OPENSCP_WEB_PATH_BASE',
     'OPENSCP_WEB_STORAGE_SECRET',
   ]) {
     vi.stubEnv(field, undefined);
@@ -89,7 +90,7 @@ describe('Web entry point', () => {
       const { port } = server.address() as AddressInfo;
       const loopback = `127.0.0.1:${port}`;
       const origin = `http://${loopback}`;
-      for (const path of ['/api/remote/check', '/api/sftp/check']) {
+      for (const path of ['/web/api/remote/check', '/web/api/sftp/check']) {
         await expect(status(port, path, 'untrusted.example.test', origin)).resolves.toBe(403);
         await expect(status(port, path, loopback, 'https://untrusted.example.test')).resolves.toBe(
           403,
@@ -133,9 +134,9 @@ describe('Web entry point', () => {
     if (!server.listening) await once(server, 'listening');
     const { port } = server.address() as AddressInfo;
     const externalHost = new URL(protectedOrigin).host;
-    await expect(status(port, '/api/remote/check', externalHost, protectedOrigin)).resolves.toBe(
-      401,
-    );
+    await expect(
+      status(port, '/web/api/remote/check', externalHost, protectedOrigin),
+    ).resolves.toBe(401);
     expect(handleRemote).not.toHaveBeenCalled();
   });
 
@@ -167,6 +168,7 @@ describe('Web entry point', () => {
 
   it.each<{ environment: NodeJS.ProcessEnv; reason: string }>([
     { environment: auth, reason: 'OPENSCP_PUBLIC_URL' },
+    { environment: { OPENSCP_WEB_PATH_BASE: 'web' }, reason: 'OPENSCP_WEB_PATH_BASE' },
     {
       environment: { ...auth, OPENSCP_PUBLIC_URL: protectedOrigin },
       reason: 'OPENSCP_WEB_STORAGE_SECRET',

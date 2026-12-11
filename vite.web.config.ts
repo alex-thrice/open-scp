@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig(({ isSsrBuild }) => ({
   root: isSsrBuild ? process.cwd() : resolve('src/web'),
+  base: isSsrBuild ? '/' : './',
   envDir: false,
   publicDir: false,
   plugins: isSsrBuild ? [] : [react()],

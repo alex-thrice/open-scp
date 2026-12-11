@@ -15,6 +15,7 @@ import { chromium, expect } from '@playwright/test';
 import { importProfile, selectFolder, temporaryFolder } from './workspace.mjs';
 
 const origin = 'https://127.0.0.1:8790';
+const webUrl = origin + '/web';
 const issuer =
   'https://localhost:' +
   (process.env.OPENSCP_TEST_KEYCLOAK_PORT ?? '8788') +
@@ -63,12 +64,13 @@ Server.prototype.listen = function(port, ...args) {
     OPENSCP_AUTH_PROVIDER: 'keycloak',
     OPENSCP_AUTH_ISSUER: issuer,
     OPENSCP_AUTH_CLIENT_ID: 'openscp-web-public',
-    OPENSCP_PUBLIC_URL: origin,
+    OPENSCP_PUBLIC_URL: webUrl,
     OPENSCP_WEB_HOST: '127.0.0.1',
     OPENSCP_WEB_STORAGE_SECRET: randomBytes(32).toString('base64url'),
   };
   delete env.OPENSCP_AUTH_CLIENT_SECRET;
   delete env.OPENSCP_ADMIN_URL;
+  delete env.OPENSCP_WEB_PATH_BASE;
   const child = spawn(
     process.execPath,
     ['--import', 'data:text/javascript,' + encodeURIComponent(preload), 'out/web-server/index.mjs'],
@@ -112,12 +114,13 @@ function proxyFor(tls, port) {
 }
 
 async function logIn(page, username, password) {
-  await page.goto(origin);
+  await page.goto(webUrl);
   await page.getByRole('link', { name: signInName }).click();
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(password);
   await page.locator('#kc-login').click();
   await expect(page.getByRole('button', { name: signOutName })).toBeVisible();
+  await expect(page).toHaveURL(webUrl + '/');
 }
 
 async function logOut(page) {
@@ -130,6 +133,7 @@ async function logOut(page) {
     .first()
     .click();
   await expect(page.getByRole('link', { name: signInName })).toBeVisible();
+  await expect(page).toHaveURL(webUrl + '/');
 }
 
 const profile = (page) =>
@@ -182,7 +186,7 @@ try {
   assert.deepEqual(localChanges, [], 'Local saves issued network requests');
 
   const tab = await shared.newPage();
-  await tab.goto(origin);
+  await tab.goto(webUrl);
   await expect(profile(tab)).toBeVisible();
   await expect(tab.getByTestId('left-panel').getByText(folderName, { exact: true })).toHaveCount(0);
   await logIn(bob, 'bob', bobPassword);

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname } from 'node:path';
+import { stripPathBase } from '@shared/path-base';
 import type { EnterpriseAdmin } from './enterprise-admin';
 import type { CorporateFileAuditor } from './file-audit';
 import type { EnterpriseLifecycle } from './enterprise-lifecycle';
@@ -46,7 +47,7 @@ export interface ProtectedWeb {
   catalogCheckServiceToken?: string;
 }
 
-export const createWebHandler = (protectedWeb?: ProtectedWeb) => {
+export const createWebHandler = (protectedWeb?: ProtectedWeb, pathBase = '') => {
   const externalUrl = protectedWeb && new URL(protectedWeb.publicUrl);
 
   return async (request: IncomingMessage, response: ServerResponse) => {
@@ -80,6 +81,16 @@ export const createWebHandler = (protectedWeb?: ProtectedWeb) => {
         response.writeHead(403).end();
         return;
       }
+      const pathname = stripPathBase(url.pathname, pathBase);
+      if (pathname === undefined) {
+        response.writeHead(404).end();
+        return;
+      }
+      if (url.pathname === pathBase && ['GET', 'HEAD'].includes(request.method ?? '')) {
+        response.writeHead(308, { Location: pathBase + '/' + url.search }).end();
+        return;
+      }
+      url.pathname = pathname;
       if (url.pathname === catalogCheckPath) {
         if (protectedWeb?.enterpriseAdmin && protectedWeb.catalogCheckServiceToken) {
           await handleCatalogCheck(
@@ -189,11 +200,11 @@ export const createWebHandler = (protectedWeb?: ProtectedWeb) => {
         'Content-Type': type,
         'Cache-Control': protectedWeb && path === '/index.html' ? 'no-store' : 'no-cache',
       });
-      if (protectedWeb && path === '/index.html') {
+      if (path === '/index.html') {
         const html = content.toString('utf8');
-        response.end(
-          html.replace('</head>', '<meta name="openscp-mode" content="keycloak"></head>'),
-        );
+        const base = `<meta name="openscp-path-base" content="${pathBase}">`;
+        const mode = protectedWeb ? '<meta name="openscp-mode" content="keycloak">' : '';
+        response.end(html.replace('</head>', base + mode + '</head>'));
       } else {
         response.end(content);
       }

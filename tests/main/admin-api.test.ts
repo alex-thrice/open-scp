@@ -6,6 +6,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminAuthenticator } from '../../src/admin-api/authorization';
 import { createAdminHandler, type AdminRepository } from '../../src/admin-api/router';
+import { withSwaggerUi } from '../../src/admin-api/swagger';
 
 const issuer = 'https://identity.example.test/realms/openscp';
 const audience = 'openscp-admin-api';
@@ -93,7 +94,8 @@ const sign = ({
 const fixture = async ({
   unavailableKeys = false,
   drainSignal,
-}: { unavailableKeys?: boolean; drainSignal?: AbortSignal } = {}) => {
+  pathBase = '',
+}: { unavailableKeys?: boolean; drainSignal?: AbortSignal; pathBase?: string } = {}) => {
   const keys = [
     { ...(await exportJWK(key.publicKey)), kid: 'admin-key', alg: 'RS256', use: 'sig' },
   ];
@@ -117,9 +119,10 @@ const fixture = async ({
       fetchKeys,
     ),
     repository,
+    pathBase,
     ...(drainSignal && { drainSignal }),
   });
-  const server = createServer(handler);
+  const server = createServer(withSwaggerUi(handler, pathBase));
   server.listen(0, '127.0.0.1');
   cleanup.push(() => new Promise((resolve) => server.close(() => resolve())));
   await once(server, 'listening');
@@ -143,6 +146,36 @@ const pendingReadiness = () => {
 const admin = '/api/v1/admin';
 
 describe('OpenSCP Admin API', () => {
+  it.each(['/admin', '/tools/api'])('serves the API and Swagger under %s', async (pathBase) => {
+    const { call } = await fixture({ pathBase });
+    expect((await call('/health/live')).status).toBe(404);
+    expect((await call(pathBase + '-other/health/live')).status).toBe(404);
+    expect((await call(pathBase + '/health/live')).status).toBe(200);
+    expect((await call(pathBase + admin + '/me')).status).toBe(401);
+    expect((await call(pathBase + admin + '/me', await sign())).status).toBe(200);
+
+    const redirect = await call(pathBase + '/docs', undefined, { redirect: 'manual' });
+    expect(redirect.status).toBe(308);
+    expect(redirect.headers.get('Location')).toBe(pathBase + '/docs/');
+
+    const docs = await call(pathBase + '/docs/');
+    expect(docs.status).toBe(200);
+    const html = await docs.text();
+    expect(html).toContain(`href="${pathBase}/docs/swagger-ui.css"`);
+    expect(html).toContain(`src="${pathBase}/docs/swagger-ui-bundle.js"`);
+    expect(html).toContain(`src="${pathBase}/docs/initialize.js"`);
+    expect(await (await call(pathBase + '/docs/initialize.js')).text()).toContain(
+      `url: '${pathBase}/openapi.json'`,
+    );
+    expect(
+      (await call(pathBase + '/docs/swagger-ui.css', undefined, { method: 'HEAD' })).status,
+    ).toBe(200);
+
+    const spec = await call(pathBase + '/openapi.json');
+    expect(spec.status).toBe(200);
+    expect(await spec.json()).toMatchObject({ servers: [{ url: pathBase }] });
+  });
+
   it('keeps API readiness, liveness and OpenAPI separate from login', async () => {
     const { call, repository, fetchKeys } = await fixture();
     const live = await call('/health/live');

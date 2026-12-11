@@ -13,6 +13,7 @@ import {
   type FileAuditConfiguration,
   type FileAuditEvent,
 } from '@shared/enterprise-operations';
+import { resolvePathUnderBase } from '@shared/path-base';
 import type { EnterpriseSessionApi } from './enterprise-lifecycle';
 
 const serviceTokenPattern = /^[A-Za-z0-9_-]{43,256}$/u;
@@ -94,8 +95,7 @@ export const createEnterpriseAdmin = (
     signal?: AbortSignal,
     service = body !== undefined,
   ) => {
-    const endpoint = new URL(url);
-    endpoint.pathname = endpoint.pathname.replace(/\/+$/u, '') + path;
+    const endpoint = resolvePathUnderBase(url, path);
     if (authorization !== undefined && !isBearerAuthorization(authorization))
       throw new EnterpriseAdminError(401);
     const timeout = AbortSignal.timeout(5000);

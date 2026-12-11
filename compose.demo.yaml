@@ -123,6 +123,7 @@ services:
     environment:
       NODE_EXTRA_CA_CERTS: /demo-ca/ca.crt
       OPENSCP_LOG_LEVEL: ${OPENSCP_LOG_LEVEL:-info}
+      OPENSCP_ADMIN_PATH_BASE: /
       OPENSCP_ADMIN_DATABASE_URL: postgresql://openscp_demo_runtime:openscp-demo-runtime@pg:5432/openscp_admin
       OPENSCP_ADMIN_ISSUER: *issuer
       OPENSCP_ADMIN_UI_CLIENT_ID: openscp-admin-ui
@@ -162,6 +163,7 @@ services:
     environment:
       NODE_EXTRA_CA_CERTS: /demo-ca/ca.crt
       OPENSCP_LOG_LEVEL: ${OPENSCP_LOG_LEVEL:-info}
+      OPENSCP_WEB_PATH_BASE: /
       OPENSCP_AUTH_PROVIDER: keycloak
       OPENSCP_AUTH_ISSUER: *issuer
       OPENSCP_AUTH_CLIENT_ID: openscp-web
@@ -198,6 +200,7 @@ services:
     environment:
       NODE_EXTRA_CA_CERTS: /demo-ca/ca.crt
       OPENSCP_LOG_LEVEL: ${OPENSCP_LOG_LEVEL:-info}
+      OPENSCP_ADMIN_UI_PATH_BASE: /
       OPENSCP_ADMIN_ISSUER: *issuer
       OPENSCP_ADMIN_UI_PUBLIC_URL: *admin-origin
       OPENSCP_ADMIN_UI_CLIENT_ID: openscp-admin-ui

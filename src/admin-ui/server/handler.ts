@@ -5,6 +5,7 @@ import {
   adminDirectorySchemas,
   parseAdminDirectoryRequest,
 } from '../../shared/admin-directory-routing';
+import { readPathBase, resolvePathUnderBase, stripPathBase } from '../../shared/path-base';
 import type { WebAuthentication } from '../../web-server/web-authentication';
 import { adminResponses } from '../api-contract';
 import {
@@ -96,8 +97,9 @@ export const createAdminUiHandler = ({
   listenPort = 8080,
   draining,
 }: HandlerOptions) => {
+  const pathBase = readPathBase(publicUrl.pathname, '/');
   const index = new URL('index.html', staticRoot);
-  const readinessUrl = new URL('/health/ready', apiUrl);
+  const readinessUrl = resolvePathUnderBase(apiUrl, '/health/ready');
   const probeReadiness = async (signal: AbortSignal) => {
     const artifact = await readFile(index, { signal });
     if (!artifact.length || signal.aborted) return false;
@@ -153,7 +155,8 @@ export const createAdminUiHandler = ({
     }
     const get = request.method === 'GET';
     const head = request.method === 'HEAD';
-    const healthPath = url.pathname === '/health/live' || url.pathname === '/health/ready';
+    const path = stripPathBase(url.pathname, pathBase);
+    const healthPath = path === '/health/live' || path === '/health/ready';
     if (
       request.headers.host !== publicUrl.host &&
       !(
@@ -167,12 +170,21 @@ export const createAdminUiHandler = ({
       return;
     }
 
+    if (path === undefined) {
+      error(response, 404, 'not_found');
+      return;
+    }
+    if ((get || head) && url.pathname === pathBase) {
+      response.writeHead(308, { Location: pathBase + '/' + url.search }).end();
+      return;
+    }
+
     if (healthPath) {
       if ((!get && !head) || request.url !== url.pathname) {
         error(response, 404, 'not_found');
         return;
       }
-      if (url.pathname === '/health/live') {
+      if (path === '/health/live') {
         json(response, 200, { status: 'ok' }, head);
         return;
       }
@@ -182,18 +194,18 @@ export const createAdminUiHandler = ({
     }
 
     const sessionVersion = version(request);
-    if (url.pathname === '/auth/me' || url.pathname === '/auth/logout') {
+    if (path === '/auth/me' || path === '/auth/logout') {
       if (url.search || !controls(request, origin)) {
         error(response, 403, 'forbidden');
         return;
       }
-      if (url.pathname === '/auth/me' && get) {
+      if (path === '/auth/me' && get) {
         const session = await authentication.session(request);
         if (session) json(response, 200, { sessionVersion: session.version });
         else error(response, 401, 'unauthenticated');
         return;
       }
-      if (url.pathname === '/auth/logout' && request.method === 'POST') {
+      if (path === '/auth/logout' && request.method === 'POST') {
         if (request.headers.origin !== origin) {
           error(response, 403, 'forbidden');
         } else if (!authentication.matchesSessionVersion(request, sessionVersion)) {
@@ -206,11 +218,12 @@ export const createAdminUiHandler = ({
       error(response, 405, 'method_not_allowed');
       return;
     }
-    if (get && authActions.has(url.pathname)) {
+    if (get && authActions.has(path)) {
       await authentication.handle(request, response);
       return;
     }
 
+    url.pathname = path;
     const directoryRequest = parseAdminDirectoryRequest(url);
     const directory = directoryRequest?.kind === 'allowed' ? directoryRequest : undefined;
     const catalogMethods = catalogRoute(url.pathname);
@@ -272,7 +285,7 @@ export const createAdminUiHandler = ({
           return;
         }
         const body = input?.body;
-        const result = await transport(new URL(target, apiUrl), {
+        const result = await transport(resolvePathUnderBase(apiUrl, target), {
           ...(catalog && request.method ? { method: request.method } : {}),
           ...(body === undefined ? {} : { body }),
           headers: {
@@ -354,6 +367,12 @@ export const createAdminUiHandler = ({
     }
     try {
       const content = await readFile(new URL(pathname.slice(1), staticRoot));
+      const body =
+        pathname === '/index.html'
+          ? content
+              .toString('utf8')
+              .replace('</head>', `<meta name="openscp-path-base" content="${pathBase}"></head>`)
+          : content;
       response
         .writeHead(200, {
           'Content-Type': mimeType,
@@ -361,7 +380,7 @@ export const createAdminUiHandler = ({
             'Cache-Control': 'public, max-age=31536000, immutable',
           }),
         })
-        .end(head ? undefined : content);
+        .end(head ? undefined : body);
     } catch {
       error(response, 404, 'not_found');
     }

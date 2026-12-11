@@ -45,6 +45,32 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it('uses the runtime base path for the session probe and sign-in link', async () => {
+  const base = document.createElement('meta');
+  base.name = 'openscp-path-base';
+  base.content = '/ops/console';
+  document.head.append(base);
+  const fetchAdmin = vi.fn(async () => new Response(null, { status: 401 }));
+  vi.stubGlobal('fetch', fetchAdmin);
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  try {
+    render(<App />);
+
+    const signIn = await screen.findByRole('link', { name: 'Войти через Keycloak' });
+    expect(signIn.getAttribute('href')).toBe('/ops/console/auth/login');
+    expect(fetchAdmin).toHaveBeenCalledWith(
+      '/ops/console/auth/me',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+  } finally {
+    base.remove();
+  }
+});
+
 it('keeps the selection and pending grant changes when the rights panel is collapsed', async () => {
   const updated = vi.fn<(input: CatalogAssignmentInput) => void>();
   const fetchAdmin = vi.fn(async (path: string, init?: RequestInit): Promise<Response> => {

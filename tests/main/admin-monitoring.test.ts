@@ -21,22 +21,28 @@ describe('Admin monitoring', () => {
 
   it('exports process, HTTP, readiness, pool and retention metrics with bounded labels', async () => {
     const monitor = createAdminMonitoring('api');
+    const pathBase = '/admin';
     monitor.setPool(() => ({ total: 3, idle: 2, waiting: 1 }));
     monitor.recordRetention('success');
     const app = createServer((request, response) => {
-      monitor.observe(request, response);
-      response.writeHead(request.url === '/health/ready' ? 200 : 503).end();
+      monitor.observe(request, response, pathBase);
+      response.writeHead(request.url === pathBase + '/health/ready' ? 200 : 503).end();
     }).listen(0, host);
     const metrics = monitor.listen(0, host);
     const metricsPath = () => origin(metrics) + '/metrics';
     try {
       await Promise.all([once(app, 'listening'), once(metrics, 'listening')]);
       const marker = 'fixture-sensitive-name';
-      expect((await fetch(origin(app) + '/health/ready')).status).toBe(200);
+      expect((await fetch(origin(app) + pathBase + '/health/ready')).status).toBe(200);
       expect(
         (
           await fetch(
-            origin(app) + '/api/v1/admin/catalog/connections/' + marker + '?login=' + marker,
+            origin(app) +
+              pathBase +
+              '/api/v1/admin/catalog/connections/' +
+              marker +
+              '?login=' +
+              marker,
             {
               headers: { Authorization: 'Bearer fixture-private-token' },
             },
