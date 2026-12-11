@@ -6,7 +6,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   root: isSsrBuild ? process.cwd() : resolve('src/web'),
   base: isSsrBuild ? '/' : './',
   envDir: false,
-  publicDir: false,
+  publicDir: isSsrBuild ? false : 'public',
   plugins: isSsrBuild ? [] : [react()],
   resolve: {
     alias: {

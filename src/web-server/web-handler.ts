@@ -24,6 +24,7 @@ const contentTypes: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
 };
 const root = new URL('../web/', import.meta.url);
 
@@ -231,7 +232,9 @@ export const createWebHandler = (
       if (
         !['GET', 'HEAD'].includes(request.method ?? '') ||
         !type ||
-        (path !== '/index.html' && !/^\/assets\/[\w.-]+$/u.test(path))
+        (path !== '/index.html' &&
+          path !== '/manifest.webmanifest' &&
+          !/^\/assets\/[\w.-]+$/u.test(path))
       ) {
         response.writeHead(404).end();
         return;
