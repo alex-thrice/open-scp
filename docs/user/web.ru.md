@@ -1,12 +1,20 @@
 # OpenSCP в браузере через Docker
 
+[English](web.md)
+
 Локальный вариант для одного пользователя. Нужны Docker с Linux-контейнерами и настольный Chrome или Edge. У веб-интерфейса нет собственной авторизации. Публикуйте порт только на `127.0.0.1`. Подключения к удалённым серверам устанавливает контейнер. Для каждого сервера нужен сетевой маршрут из Docker.
 
 Для корпоративного Kubernetes-развёртывания Web и Admin с внешними Keycloak и PostgreSQL используйте [руководство по Helm](helm.ru.md).
 
 ## Запуск
 
-В корне проекта выполните команды по очереди.
+Запустите опубликованный образ для `linux/amd64`. Выберите версию в [Docker Hub](https://hub.docker.com/r/alexthrice/openscp-web/tags), например `1.1.0`.
+
+```sh
+docker run -d --name openscp-web -p 127.0.0.1:8787:8080 alexthrice/openscp-web:1.1.0
+```
+
+Для сборки из исходников выполните эти команды в корне проекта.
 
 ```sh
 docker build -f Dockerfile.web -t openscp-web:local .
@@ -17,7 +25,16 @@ docker run -d --name openscp-web -p 127.0.0.1:8787:8080 openscp-web:local
 
 ### Обновление контейнера
 
-Завершите активные передачи. Из корня проекта соберите образ и пересоздайте контейнер с тем же портом.
+Завершите активные передачи. Для обновления опубликованного образа замените `1.1.0` на нужную версию и пересоздайте контейнер с тем же портом.
+
+```sh
+docker pull alexthrice/openscp-web:1.1.0
+docker stop openscp-web
+docker rm openscp-web
+docker run -d --name openscp-web -p 127.0.0.1:8787:8080 alexthrice/openscp-web:1.1.0
+```
+
+Для обновления сборки из исходников выполните эти команды в корне проекта.
 
 ```sh
 docker build -f Dockerfile.web -t openscp-web:local .

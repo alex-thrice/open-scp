@@ -1,5 +1,7 @@
 # ADR 0001: Electron и TypeScript как основа приложения
 
+Русский · [English](0001-electron-typescript.en.md)
+
 - Статус: принято
 - Дата: 2026-08-30
 

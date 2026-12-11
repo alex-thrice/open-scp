@@ -1,5 +1,7 @@
 # Развёртывание OpenSCP Enterprise через Helm
 
+[English](helm.md)
+
 [Chart OpenSCP](../../deploy/helm/openscp/Chart.yaml) развёртывает Web, Admin API и Admin UI. Для установки подготовьте Kubernetes 1.23 или новее, Helm 3 и внешние PostgreSQL и Keycloak. Примеры используют release `openscp` и namespace `openscp`. Имя release начинается со строчной латинской буквы и может содержать строчные буквы, цифры и дефисы.
 
 ## Подготовка внешних сервисов

@@ -1,5 +1,7 @@
 # Documentation screenshots
 
+[Русский](README.ru.md) · [Documentation index](../README.md)
+
 These PNGs show the actual OpenSCP Electron application on Windows, at a content
 size of 1440 × 900. English and Russian variants use the same scenarios.
 
@@ -10,7 +12,7 @@ cloud accounts or credentials are used.
 
 Regenerate with `pnpm docs:media`. The source is
 [`scripts/capture-documentation.mjs`](../../scripts/capture-documentation.mjs).
-See the [media workflow](../documentation.md#снимки-и-ролики) for video recording.
+See the [media workflow](../documentation.en.md#screenshots-and-recordings) for video recording.
 
 | Name                      | Content                                  |
 | ------------------------- | ---------------------------------------- |

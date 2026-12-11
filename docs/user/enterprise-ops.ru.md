@@ -1,5 +1,7 @@
 # Эксплуатация OpenSCP Enterprise
 
+[English](enterprise-ops.md)
+
 ## Выбор режима Web
 
 | Режим                         | Настройка                                                                                                                     | Поведение                                                                                                      |

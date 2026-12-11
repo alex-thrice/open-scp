@@ -32,16 +32,18 @@ OpenSCP Web поддерживает личные подключения и им
 - [Admin, права доступа и Docker Compose](user/admin.ru.md)
 - [Развёртывание в Kubernetes через Helm](user/helm.ru.md)
 - [Метрики Admin, проверки состояния и Grafana](user/admin-monitoring.ru.md)
+- [Логи серверных приложений](user/backend-logging.ru.md)
 - [Эксплуатация Enterprise, резервное копирование и восстановление](user/enterprise-ops.ru.md)
 
 ## Разработка и сопровождение
 
-- [Сборка из исходников и команды разработки](development.md) — на английском
+- [Сборка из исходников и команды разработки](development.ru.md)
 - [Архитектура провайдеров](architecture/provider-semantics.md)
-- [Архитектурные решения](adr)
-- [Интеграционные тесты](testing/integration.md)
+- [Архитектурные решения](adr/README.ru.md)
+- [Интеграционные тесты](testing/integration.md) и [проверки установленных пакетов](testing/packaging.md)
 - Настройка разработчиком: [Google](development/google-oauth.md),
   [Яндекс](development/yandex-oauth.md), [расширенная конфигурация rclone](development/icloud-rclone.md)
 - Проверки настоящих аккаунтов: [Mail.ru](testing/mailru.md), [iCloud](testing/icloud.md)
 - [Упаковка и выпуск](release/packaging.md)
+- [Описания репозиториев Docker Hub](release/docker-hub.md)
 - [Размещение документации и подготовка медиа](documentation.md)

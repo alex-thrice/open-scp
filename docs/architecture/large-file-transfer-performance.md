@@ -1,5 +1,7 @@
 # Передача больших файлов: SFTP, FTP и S3
 
+Русский · [English](large-file-transfer-performance.en.md)
+
 Дата: 2026-09-18.
 
 ## Изменения SFTP

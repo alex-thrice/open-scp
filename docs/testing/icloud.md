@@ -1,5 +1,7 @@
 # Проверка iCloud Drive
 
+[English](icloud.en.md)
+
 [Пользовательская инструкция](../user/icloud.ru.md).
 
 ## Проверка разработчиком

@@ -26,22 +26,24 @@ and iCloud connections are listed separately; each account can use its own remot
 
 OpenSCP Web supports personal connections and Desktop profile import. Enterprise
 adds Keycloak sign-in, a managed catalog, session management and optional corporate
-file auditing. The following guides are in Russian.
+file auditing.
 
-- [Web setup and personal connections](user/web.ru.md)
-- [Admin, permissions and Docker Compose](user/admin.ru.md)
-- [Kubernetes deployment with Helm](user/helm.ru.md)
-- [Admin monitoring, health checks and Grafana](user/admin-monitoring.ru.md)
-- [Enterprise operations, backups and recovery](user/enterprise-ops.ru.md)
+- [Web setup and personal connections](user/web.md)
+- [Admin, permissions and Docker Compose](user/admin.md)
+- [Kubernetes deployment with Helm](user/helm.md)
+- [Admin monitoring, health checks and Grafana](user/admin-monitoring.md)
+- [Backend logs](user/backend-logging.md)
+- [Enterprise operations, backups and recovery](user/enterprise-ops.md)
 
 ## Development and maintenance
 
 - [Build from source and development commands](development.md)
-- [Provider architecture](architecture/provider-semantics.md) — Russian
-- [Architecture decisions](adr)
-- [Integration tests](testing/integration.md) — Russian
-- Maintainer setup (Russian): [Google](development/google-oauth.md),
-  [Yandex](development/yandex-oauth.md), [advanced rclone configuration](development/icloud-rclone.md)
-- Acceptance checklists (Russian): [Mail.ru](testing/mailru.md), [iCloud](testing/icloud.md)
-- [Packaging and releases](release/packaging.md) — Russian
-- [Documentation and media workflow](documentation.md) — Russian
+- [Provider architecture](architecture/provider-semantics.en.md)
+- [Architecture decisions](adr/README.md)
+- [Integration tests](testing/integration.en.md) and [installed package tests](testing/packaging.en.md)
+- Maintainer guides for [Google](development/google-oauth.en.md),
+  [Yandex](development/yandex-oauth.en.md), and [advanced rclone configuration](development/icloud-rclone.en.md)
+- Acceptance checklists for [Mail.ru](testing/mailru.en.md) and [iCloud](testing/icloud.en.md)
+- [Packaging and releases](release/packaging.en.md)
+- [Docker Hub repository descriptions](release/docker-hub.en.md)
+- [Documentation and media workflow](documentation.en.md)

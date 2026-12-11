@@ -1,5 +1,7 @@
 # ADR 0002: Безопасные границы процессов Electron
 
+Русский · [English](0002-electron-process-security.en.md)
+
 - Статус: принято
 - Дата: 2026-08-30
 

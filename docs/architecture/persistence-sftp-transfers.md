@@ -1,5 +1,7 @@
 # Persistence, SFTP и Transfer Engine v1
 
+Русский · [English](persistence-sftp-transfers.en.md)
+
 ## T04: данные и секреты
 
 SQLite находится в `app.getPath('userData')/settings.sqlite`. Используется встроенный

@@ -1,5 +1,7 @@
 # Google Drive/rclone: настройка и приёмка
 
+[English](google-oauth.en.md)
+
 Текущий Google provider использует настроенный пользователем remote rclone.
 Сборка OpenSCP не требует Google Client ID или client secret и не включает
 собственный Google OAuth-клиент. Прежнее решение сохранено в

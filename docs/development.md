@@ -1,5 +1,7 @@
 # Building and developing OpenSCP
 
+[Русский](development.ru.md) · [Documentation index](README.md)
+
 To use the application, start with the [README](../README.md) or
 [getting started](user/getting-started.md). This guide covers source builds and implementation.
 
@@ -33,8 +35,8 @@ pnpm dev
 | `pnpm docs:media`            | Capture documentation screenshots with synthetic data   |
 | `pnpm docs:media -- --video` | Also record three clips in each interface language      |
 
-See [integration fixtures](testing/integration.md) for local servers and
-[documentation media](documentation.md#снимки-и-ролики) for capture details.
+See [integration fixtures](testing/integration.en.md) for local servers and
+[documentation media](documentation.en.md#screenshots-and-recordings) for capture details.
 Fixtures do not establish real-service acceptance.
 
 GitHub Actions runs lint, type checking, unit/packaging tests, license checks,
@@ -57,7 +59,7 @@ the browser, and remote connections run through the gateway.
 
 Run `node tests/browser/local-selection.mjs 8080` to check local file selection,
 folder navigation, and context menus. Add `--edge` to use Microsoft Edge. See the
-[Web guide](user/web.ru.md) for Docker setup and the protocol test fixtures.
+[Web guide](user/web.md) for Docker setup and the protocol test fixtures.
 
 ## Identity and packages
 
@@ -77,8 +79,8 @@ checks installation and launch, and publishes the GitHub Release. Linux checks
 include OpenSSH/MinIO integration with the installed package. Signed candidates
 use a separate manual workflow.
 
-See [packaging and release checks](release/packaging.md),
-[package testing](testing/packaging.md) and [platform differences](user/platforms.md).
+See [packaging and release checks](release/packaging.en.md),
+[package testing](testing/packaging.en.md) and [platform differences](user/platforms.md).
 
 ## Process boundaries and IPC
 
@@ -116,14 +118,14 @@ Credentials stored by OpenSCP use Electron safeStorage; insecure backends are re
 Google and iCloud credentials are managed separately by rclone. Paths and
 transfer state have provider-specific semantics:
 
-- [Provider capabilities](architecture/provider-semantics.md)
-- [Persistence, SFTP and transfers](architecture/persistence-sftp-transfers.md)
-- [S3 multipart and objects](architecture/s3.md)
-- [Commander, recovery and security](architecture/commander-recovery.md)
-- [Mail.ru WebDAV](architecture/mailru.md)
-- [Yandex OAuth and REST](architecture/yandex.md)
-- [Google Drive through rclone](architecture/google.md)
-- [iCloud/rclone decision](adr/0011-icloud-rclone.md)
+- [Provider capabilities](architecture/provider-semantics.en.md)
+- [Persistence, SFTP and transfers](architecture/persistence-sftp-transfers.en.md)
+- [S3 multipart and objects](architecture/s3.en.md)
+- [Commander, recovery and security](architecture/commander-recovery.en.md)
+- [Mail.ru WebDAV](architecture/mailru.en.md)
+- [Yandex OAuth and REST](architecture/yandex.en.md)
+- [Google Drive through rclone](architecture/google.en.md)
+- [iCloud/rclone decision](adr/0011-icloud-rclone.en.md)
 
 ## Cloud application configuration
 
@@ -137,7 +139,7 @@ OPENSCP_YANDEX_CLIENT_ID=
 
 Vite passes this setting to the main bundle. Never commit credentials, tokens or
 real environment values. Registration and acceptance checks are described in the
-[Yandex maintainer guide](development/yandex-oauth.md).
+[Yandex maintainer guide](development/yandex-oauth.en.md).
 
 Google Drive and iCloud use external rclone and its own configuration. OpenSCP
 does not bundle or update rclone and no longer requires Google OAuth build
@@ -145,8 +147,8 @@ parameters. Google remotes are configured by users with their own OAuth client;
 see the [Google guide](user/google.md). iCloud setup is described in the
 [iCloud guide](user/icloud.md). Environment overrides, custom and encrypted
 configurations, and command-line recovery are documented in the
-[advanced rclone maintainer reference](development/icloud-rclone.md) (Russian).
+[advanced rclone maintainer reference](development/icloud-rclone.en.md).
 
 Architecture decisions and the independent implementation boundary are recorded in
-[ADRs](adr). Unresolved product choices are tracked in
-[open product decisions](architecture/open-product-decisions.md).
+[ADRs](adr/README.md). Unresolved product choices are tracked in
+[open product decisions](architecture/open-product-decisions.en.md).

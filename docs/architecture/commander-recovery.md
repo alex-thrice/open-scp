@@ -1,5 +1,7 @@
 # T14–T17: очередь, Commander, профили и диагностика
 
+Русский · [English](commander-recovery.en.md)
+
 ## Durable queue и reconnect
 
 `QueueJournal` хранит versioned JSON в существующей SQLite-таблице settings (`transfer-queue-v1`).

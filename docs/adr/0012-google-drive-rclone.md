@@ -1,5 +1,7 @@
 # ADR 0012: Google Drive через настроенные remotes rclone
 
+Русский · [English](0012-google-drive-rclone.en.md)
+
 - Дата: 2026-11-16.
 - Статус: принято; заменяет решение о прямом Google OAuth/API из ADR 0010.
 

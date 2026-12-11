@@ -1,5 +1,7 @@
 # OpenSCP: переименование, лицензия и CI
 
+[English](openscp.en.md)
+
 Проверка 2026-09-04. `origin` — `https://github.com/alex-thrice/open-scp.git`.
 Имя интерфейса/приложения — OpenSCP; технические имена — `openscp`, переменные — `OPENSCP_`.
 

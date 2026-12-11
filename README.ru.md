@@ -145,19 +145,19 @@ Enterprise добавляет в OpenSCP Web вход через Keycloak и к�
 
 Helm разворачивает Web, Admin API и Admin UI с внешними PostgreSQL и Keycloak. [Установка в Kubernetes](docs/user/helm.ru.md)
 
-Для Docker Compose есть стенд разработки со сборкой из исходников и демостенд
-на опубликованных образах. [Инструкция для Docker Compose](docs/user/admin.ru.md#сценарии-docker-compose)
+Для Docker Compose есть стенд разработки и готовый демостенд. Демостенд по умолчанию
+собирается из исходников и включает тестовое SFTP-подключение. [Инструкция для Docker Compose](docs/user/admin.ru.md#сценарии-docker-compose)
 
 Для Admin доступны метрики Prometheus, проверки живости и готовности и готовый
 дашборд Grafana. [Руководство по мониторингу](docs/user/admin-monitoring.ru.md)
 
-CI собирает три образа для `linux/amd64` при отправке изменений в ветку.
-[Сборки Docker-образов](.github/workflows/ci.yml) · [Локальная проверка Enterprise](docs/user/enterprise-ops.ru.md#проверка-перед-пилотом)
+CI проверяет три образа для `linux/amd64`. При стабильном выпуске образы публикуются
+в Docker Hub с тегом версии. [Публикация образов](.github/workflows/docker-images.yml) · [Локальная проверка Enterprise](docs/user/enterprise-ops.ru.md#проверка-перед-пилотом)
 
 ## Для разработчиков
 
 Сборка, команды разработки и устройство приложения описаны в
-[отдельном руководстве](docs/development.md).
+[отдельном руководстве](docs/development.ru.md).
 
 Исходный код и собственная графика OpenSCP распространяются по [лицензии MIT](LICENSE).
 Лицензии зависимостей перечислены в [сторонних уведомлениях](THIRD_PARTY_NOTICES.md).

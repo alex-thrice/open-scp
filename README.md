@@ -120,7 +120,7 @@ paths and connection details from screenshots; do not attach passwords or tokens
 
 ## Run OpenSCP Web locally
 
-Follow the [Docker setup guide (in Russian)](docs/user/web.ru.md) to start the Linux
+Follow the [Docker setup guide](docs/user/web.md) to start the Linux
 container. Open [OpenSCP Web](http://127.0.0.1:8787/) in desktop Chrome or Edge.
 Choose a folder on your computer in either panel to copy files between panels.
 Double-click a remote file to download it through your browser.
@@ -142,16 +142,16 @@ Users have separate personal libraries and can import profiles from OpenSCP Desk
   administrative changes, and optionally audit file operations on corporate connections.
 
 The Helm chart deploys Web, Admin API and Admin UI with external PostgreSQL and
-Keycloak. [Kubernetes deployment guide (Russian)](docs/user/helm.ru.md)
+Keycloak. [Kubernetes deployment guide](docs/user/helm.md)
 
-Docker Compose has a development setup that builds the applications from source
-and a demo setup that uses published images. [Docker Compose guide (Russian)](docs/user/admin.ru.md#сценарии-docker-compose)
+Docker Compose has a development setup and a preconfigured demo. The demo builds
+from source by default and includes a sample SFTP connection. [Docker Compose guide](docs/user/admin.md#docker-compose-setups)
 
 Admin exposes Prometheus metrics and health checks and includes an importable
-Grafana dashboard. [Monitoring guide (Russian)](docs/user/admin-monitoring.ru.md)
+Grafana dashboard. [Monitoring guide](docs/user/admin-monitoring.md)
 
-CI builds the three application images for `linux/amd64` on branch pushes.
-[Docker image builds](.github/workflows/ci.yml) · [Local Enterprise verification (Russian)](docs/user/enterprise-ops.ru.md#проверка-перед-пилотом)
+CI verifies all three `linux/amd64` Docker images. Stable releases publish versioned
+images to Docker Hub. [Image publishing](.github/workflows/docker-images.yml) · [Local Enterprise verification](docs/user/enterprise-ops.md#pre-pilot-verification)
 
 ## For contributors
 

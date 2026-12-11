@@ -1,5 +1,7 @@
 # Google Drive через rclone
 
+Русский · [English](google.en.md)
+
 Текущее решение: [ADR 0012](../adr/0012-google-drive-rclone.md).
 Прежняя прямая интеграция Drive API и общий OAuth-клиент OpenSCP описаны
 в [историческом ADR 0010](../adr/0010-google-drive-identity-oauth.md).

@@ -1,5 +1,7 @@
 # Интеграционное окружение OpenSSH, FTP, MinIO и WebDAV
 
+[English](integration.en.md)
+
 Требования: Docker с Linux containers / Docker Compose v2, Node.js и pnpm из настроек проекта,
 `ssh-keygen` в PATH. Все порты публикуются только на `127.0.0.1`. Не используйте это окружение
 как публичный сервер.

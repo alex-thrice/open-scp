@@ -1,5 +1,7 @@
 # ADR 0010: Google Drive — OAuth, адреса объектов и resumable upload
 
+Русский · [English](0010-google-drive-identity-oauth.en.md)
+
 - Дата: 2026-10-19.
 - Статус: заменено [ADR 0012](0012-google-drive-rclone.md) 2026-11-16.
 

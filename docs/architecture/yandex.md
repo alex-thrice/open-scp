@@ -1,5 +1,7 @@
 # Яндекс Диск и desktop OAuth
 
+Русский · [English](yandex.en.md)
+
 Решение: [ADR 0009](../adr/0009-yandex-disk-oauth-rest.md).
 `LoopbackOAuth` в main управляет браузером, случайными state/verifier, S256 и callback на
 127.0.0.1. Один listener обслуживает независимые одноразовые состояния нескольких профилей;

@@ -1,5 +1,7 @@
 # Семантика провайдеров файловой системы
 
+Русский · [English](provider-semantics.en.md)
+
 ## Назначение общего контракта
 
 `FileSystemProvider` даёт UI и Transfer Engine единый lifecycle, list/stat, создание каталогов,
