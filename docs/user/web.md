@@ -59,6 +59,12 @@ Configure nginx to forward the full path, including the prefix. For example, use
 
 Include the Admin API base path in `OPENSCP_ADMIN_URL` and `OPENSCP_ADMIN_API_URL`, for example `https://api.example.test/admin`. For connection checks, set `OPENSCP_ADMIN_CHECK_URL` to the full Web endpoint, for example `https://files.example.test/web/internal/v1/catalog/check`.
 
+## Public Web without sign-in
+
+Set `OPENSCP_PUBLIC_URL` to the external HTTPS URL. For example, use `https://files.example.test/web` with `OPENSCP_WEB_PATH_BASE=/web`. With all `OPENSCP_AUTH_*` settings unset, Web opens in guest mode. Visitors can choose a local folder and connect to their own servers. Web creates a separate session for each browser's remote operations.
+
+The reverse proxy forwards the public `Host`, the browser's `Origin`, and the full path. The container port stays accessible only to the proxy. Personal connections go through Web and are restricted to public network addresses. To enable Keycloak sign-in, set the authentication options in the next section.
+
 ## Web with Keycloak
 
 Web opens the file workspace after sign-in. For personal connections, Keycloak is sufficient without PostgreSQL or Admin API.

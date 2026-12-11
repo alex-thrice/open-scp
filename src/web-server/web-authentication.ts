@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AccessAuditInput } from '@shared/enterprise-operations';
 import { readPathBase, stripPathBase } from '../shared/path-base';
@@ -9,6 +8,7 @@ import type {
   Identity,
   LoginChallenge,
 } from './keycloak';
+import { cookie, identifier, readCookie } from './session-cookie';
 import type { StorageProvisioning } from './storage-provisioning';
 
 const loginLifetime = 5 * 60 * 1000;
@@ -36,21 +36,6 @@ interface WebSessionOwner {
   readonly version: string;
   readonly user: CorporateSessionContext['user'];
 }
-
-const identifier = () => randomBytes(32).toString('base64url');
-
-const readCookie = (request: IncomingMessage, name: string) => {
-  const matches = request.headers.cookie
-    ?.split(';')
-    .map((item) => item.trim())
-    .filter((item) => item.startsWith(name + '='));
-  if (matches?.length !== 1) return undefined;
-  const value = matches[0]?.slice(name.length + 1);
-  return value && /^[A-Za-z0-9_-]{43}$/u.test(value) ? value : undefined;
-};
-
-const cookie = (name: string, value: string, lifetime: number) =>
-  `${name}=${value}; Path=/; Max-Age=${Math.floor(lifetime / 1000)}; Secure; HttpOnly; SameSite=Lax`;
 
 const redirect = (response: ServerResponse, target: string | URL) =>
   response.writeHead(303, { Location: target.toString() }).end();
