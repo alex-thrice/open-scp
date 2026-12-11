@@ -159,7 +159,7 @@ GRANT INSERT, UPDATE, DELETE ON openscp_admin.folders, openscp_admin.connections
 
 ## Запуск Admin
 
-Задайте `OPENSCP_ADMIN_ISSUER` с полным HTTPS-адресом realm и `OPENSCP_ADMIN_UI_PUBLIC_URL` с внешним HTTPS-адресом UI без пути. Если используются другой ID клиента или confidential-клиент, заполните `OPENSCP_ADMIN_UI_CLIENT_ID` и при необходимости `OPENSCP_ADMIN_UI_CLIENT_SECRET`. Обратный прокси должен сохранять внешний `Host`, передавать `Origin` браузера и не кэшировать ответы.
+Задайте `OPENSCP_ADMIN_ISSUER` с полным HTTPS-адресом realm и `OPENSCP_ADMIN_UI_PUBLIC_URL` с внешним HTTPS-адресом UI. Допустим HTTPS-источник или полный адрес с путём из `OPENSCP_ADMIN_UI_PATH_BASE`. Если используются другой ID клиента или confidential-клиент, заполните `OPENSCP_ADMIN_UI_CLIENT_ID` и при необходимости `OPENSCP_ADMIN_UI_CLIENT_SECRET`. Обратный прокси должен сохранять внешний `Host`, передавать `Origin` браузера и не кэшировать ответы. Для запуска с префиксом укажите его в URL входа и выхода в Keycloak. [Базовые пути](web.ru.md#базовые-пути)
 
 После настройки Keycloak, параметров приложений и миграций запустите весь проект разработки.
 

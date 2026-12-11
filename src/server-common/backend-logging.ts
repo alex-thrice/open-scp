@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import process from 'node:process';
+import { stripPathBase } from '../shared/path-base';
 
 type Service = 'web' | 'admin-api' | 'admin-ui';
 type Level = 'debug' | 'info' | 'warn' | 'error';
@@ -44,9 +45,11 @@ const routePrefixes = [
   ['/assets', 'assets'],
 ] as const;
 
-const routeLabel = (url: string) => {
+const routeLabel = (url: string, pathBase: string) => {
   // В журнал попадает только одна из фиксированных групп, без пути и параметров клиента.
-  const [path = ''] = url.split(/[?#]/u, 1);
+  const [pathname = ''] = url.split(/[?#]/u, 1);
+  const path = stripPathBase(pathname, pathBase);
+  if (path === undefined) return 'other';
   if (path === '/health/live') return 'health.live';
   if (path === '/health/ready') return 'health.ready';
   if (path === '/metrics') return 'metrics';
@@ -110,11 +113,11 @@ export const createBackendLogger = (
           : 'logging.invalid_event';
       emit(level, name, fields && { configuration_fields: fields });
     },
-    observe(request: IncomingMessage, response: ServerResponse) {
+    observe(request: IncomingMessage, response: ServerResponse, pathBase = '') {
       if (minimum === Infinity) return;
       const started = process.hrtime.bigint();
       const requestId = randomUUID();
-      const route = routeLabel(request.url ?? '');
+      const route = routeLabel(request.url ?? '', pathBase);
       const rawMethod = request.method ?? '';
       const method = safeMethod.has(rawMethod) ? rawMethod : 'OTHER';
       let emitted = false;

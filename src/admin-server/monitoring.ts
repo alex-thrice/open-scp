@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import process from 'node:process';
+import { stripPathBase } from '../shared/path-base';
 
 type Component = 'api' | 'ui';
 interface PoolSnapshot {
@@ -58,10 +59,10 @@ export function createAdminMonitoring(component: Component) {
   let inFlight = 0;
   let ready = 0;
 
-  const observe = (request: IncomingMessage, response: ServerResponse) => {
+  const observe = (request: IncomingMessage, response: ServerResponse, pathBase = '') => {
     const start = process.hrtime.bigint();
-    const [path = ''] = (request.url ?? '').split('?', 1);
-    const route = routeGroup(path);
+    const [pathname = ''] = (request.url ?? '').split('?', 1);
+    const route = routeGroup(stripPathBase(pathname, pathBase) ?? '');
     const rawMethod = request.method ?? '';
     const method = httpMethods.has(rawMethod) ? rawMethod : 'OTHER';
     let recorded = false;

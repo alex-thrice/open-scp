@@ -15,10 +15,10 @@ function setting(name) {
 
 async function directoryRequest(page, path) {
   return page.evaluate(async (path) => {
-    const bootstrap = await fetch('/auth/me', { headers: { 'X-OpenSCP': '1' } });
+    const bootstrap = await fetch('auth/me', { headers: { 'X-OpenSCP': '1' } });
     if (!bootstrap.ok) return { status: bootstrap.status };
     const { sessionVersion } = await bootstrap.json();
-    const response = await fetch(path, {
+    const response = await fetch(path.slice(1), {
       headers: { 'X-OpenSCP': '1', 'X-OpenSCP-Session-Version': sessionVersion },
     });
     return { status: response.status, body: await response.json() };
@@ -164,7 +164,8 @@ export async function verifyDirectory({ carol, alice, issuer, database, folder }
   await search.fill('carol');
   await carol.getByRole('button', { name: 'Найти', exact: true }).click();
   await expect(row).toBeVisible();
-  const userList = (url) => url.pathname === directoryPath + '/users';
+  const usersPath = new URL(directoryPath.slice(1) + '/users', carol.url()).pathname;
+  const userList = (url) => url.pathname === usersPath;
   await carol.route(userList, (route) =>
     route.fulfill({ status: 503, json: { error: 'directory_unavailable' } }),
   );

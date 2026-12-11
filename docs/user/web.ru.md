@@ -21,7 +21,7 @@ docker build -f Dockerfile.web -t openscp-web:local .
 docker run -d --name openscp-web -p 127.0.0.1:8787:8080 openscp-web:local
 ```
 
-Откройте [OpenSCP на этом компьютере](http://127.0.0.1:8787/). Для остановки используйте `docker stop openscp-web`, для повторного запуска — `docker start openscp-web`.
+Откройте [OpenSCP из сборки текущих исходников](http://127.0.0.1:8787/web/). У образа `1.1.0` адрес [без префикса](http://127.0.0.1:8787/). Для остановки используйте `docker stop openscp-web`, для повторного запуска — `docker start openscp-web`.
 
 ### Обновление контейнера
 
@@ -43,14 +43,28 @@ docker rm openscp-web
 docker run -d --name openscp-web -p 127.0.0.1:8787:8080 openscp-web:local
 ```
 
-Обновите вкладку [OpenSCP](http://127.0.0.1:8787/). Профили и настройки Web хранятся в браузере для этого адреса. При смене адреса или порта браузер использует отдельное хранилище. Удалённые сеансы после обновления нужно подключить заново.
+Обновите вкладку OpenSCP. Браузер хранит профили и настройки Web для текущего источника. При смене схемы, имени хоста или порта браузер использует отдельное хранилище. Удалённые сеансы после обновления нужно подключить заново.
+
+## Базовые пути
+
+| Приложение | Путь по умолчанию | Переменная окружения         |
+| ---------- | ----------------- | ---------------------------- |
+| Web        | `/web`            | `OPENSCP_WEB_PATH_BASE`      |
+| Admin API  | `/admin`          | `OPENSCP_ADMIN_PATH_BASE`    |
+| Admin UI   | `/admin-ui`       | `OPENSCP_ADMIN_UI_PATH_BASE` |
+
+Путь задаётся при запуске сервиса. Например, `OPENSCP_WEB_PATH_BASE=/tools/files` открывает интерфейс по `/tools/files/`. Значение `/` размещает приложение в корне. Compose для разработки, демостенд и Helm по умолчанию используют `/` для своих отдельных адресов.
+
+Настройте nginx так, чтобы передавать полный путь вместе с префиксом. Например, для `location /web/` используйте `proxy_pass http://openscp-web:8080;`. Прокси передаёт публичный `Host`, `Origin` браузера и политику CSP приложения.
+
+В `OPENSCP_ADMIN_URL` и `OPENSCP_ADMIN_API_URL` указывайте адрес Admin API с его базовым путём, например `https://api.example.test/admin`. Если используется проверка подключений, `OPENSCP_ADMIN_CHECK_URL` содержит полный адрес Web, например `https://files.example.test/web/internal/v1/catalog/check`.
 
 ## Web с Keycloak
 
 Web открывает доступ к файлам после входа. На этом этапе представлены личные подключения. PostgreSQL и Admin API для этого режима не требуются.
 
-1. Зарегистрируйте в Keycloak клиента с Authorization Code и PKCE S256. В разрешённые адреса добавьте точные `https://<адрес-web>/auth/callback` для входа и `https://<адрес-web>/auth/signed-out` для выхода.
-2. Укажите в локальном `.env` полный адрес realm в `OPENSCP_AUTH_ISSUER`, идентификатор клиента в `OPENSCP_AUTH_CLIENT_ID` и внешний HTTPS-адрес Web без пути в `OPENSCP_PUBLIC_URL`. Для confidential-клиента задайте `OPENSCP_AUTH_CLIENT_SECRET`. У public-клиента этой переменной нет.
+1. Зарегистрируйте в Keycloak клиента с Authorization Code и PKCE S256. В разрешённые адреса добавьте точный URL для входа и выхода с базовым путём Web, например `https://files.example.test/web/auth/callback` и `https://files.example.test/web/auth/signed-out`.
+2. Укажите в локальном `.env` полный адрес realm в `OPENSCP_AUTH_ISSUER`, идентификатор клиента в `OPENSCP_AUTH_CLIENT_ID` и внешний HTTPS-адрес Web в `OPENSCP_PUBLIC_URL`. Можно задать HTTPS-источник или полный адрес с путём из `OPENSCP_WEB_PATH_BASE`. Для confidential-клиента задайте `OPENSCP_AUTH_CLIENT_SECRET`. У public-клиента этой переменной нет.
 3. Один раз сгенерируйте секрет в командной строке с Node.js. Сохраните результат в `OPENSCP_WEB_STORAGE_SECRET` в локальном файле `.env` или в серверном хранилище секретов.
 
    ```sh

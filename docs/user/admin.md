@@ -159,7 +159,7 @@ Migration 003 keeps profiles in their folders and removes folder nesting. Duplic
 
 ## Start Admin
 
-Set `OPENSCP_ADMIN_ISSUER` to the full realm HTTPS URL and `OPENSCP_ADMIN_UI_PUBLIC_URL` to the public UI HTTPS URL with no path. If you use a different client ID or a confidential client, set `OPENSCP_ADMIN_UI_CLIENT_ID` and, if required, `OPENSCP_ADMIN_UI_CLIENT_SECRET`. The reverse proxy must preserve the public `Host` and browser `Origin` headers and disable response caching.
+Set `OPENSCP_ADMIN_ISSUER` to the full realm HTTPS URL and `OPENSCP_ADMIN_UI_PUBLIC_URL` to the public UI HTTPS URL. Specify the origin alone or include the path configured in `OPENSCP_ADMIN_UI_PATH_BASE`. If you use a different client ID or a confidential client, set `OPENSCP_ADMIN_UI_CLIENT_ID` and, if required, `OPENSCP_ADMIN_UI_CLIENT_SECRET`. The reverse proxy must preserve the public `Host` and browser `Origin` headers and disable response caching. Include the prefix in Keycloak sign-in and sign-out URLs when using a base path. [Base paths](web.md#base-paths)
 
 After configuring Keycloak and the applications and applying migrations, start the full development project.
 

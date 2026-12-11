@@ -43,12 +43,13 @@ afterEach(async () => {
   await Promise.all(open.splice(0).map((close) => close()));
 });
 
-const fixture = async () => {
+const fixture = async (pathBase = '') => {
   let now = Date.now();
   const provider: AuthenticationProvider = {
-    authorizationUrl: async (_callback, challenge) => {
+    authorizationUrl: async (callback, challenge) => {
       const url = new URL('/authorize', issuer);
       url.searchParams.set('state', challenge.state);
+      url.searchParams.set('redirect_uri', callback.href);
       return url;
     },
     redeem: async (callback) => ({
@@ -62,13 +63,14 @@ const fixture = async () => {
     logoutUrl: (callback) => new URL('/logout?return=' + encodeURIComponent(callback.href), issuer),
     adminAuthorization: async () => 'server-only-token',
   };
+  const publicUrl = origin + pathBase;
   const authentication = new WebAuthentication(
     provider,
-    origin,
+    publicUrl,
     () => now,
     createStorageProvisioning(master),
   );
-  const server = createServer(createWebHandler({ publicUrl: origin, authentication }));
+  const server = createServer(createWebHandler({ publicUrl, authentication }, pathBase));
   server.listen(0, '127.0.0.1');
   open.push(() => new Promise((resolve) => server.close(() => resolve())));
   await once(server, 'listening');
@@ -110,16 +112,19 @@ const fixture = async () => {
         .end();
     });
   const signIn = async (username: string, previous?: string) => {
-    const start = await call('/auth/login');
+    const start = await call(pathBase + '/auth/login');
     const pending = start.cookies[0]?.split(';')[0];
     const state = new URL(start.location).searchParams.get('state');
     expect(pending).toBeDefined();
-    const callback = await call(`/auth/callback?state=${state}&code=${username}`, {
+    expect(new URL(start.location).searchParams.get('redirect_uri')).toBe(
+      publicUrl + '/auth/callback',
+    );
+    const callback = await call(`${pathBase}/auth/callback?state=${state}&code=${username}`, {
       Cookie: [pending, previous].filter(Boolean).join('; '),
     });
-    expect(callback.status).toBe(303);
+    expect(callback).toMatchObject({ status: 303, location: pathBase + '/' });
     const cookie = callback.cookies[1]?.split(';')[0] ?? '';
-    const bootstrap = await call('/auth/me', { Cookie: cookie, 'X-OpenSCP': '1' });
+    const bootstrap = await call(pathBase + '/auth/me', { Cookie: cookie, 'X-OpenSCP': '1' });
     expect(bootstrap.status).toBe(200);
     expect(bootstrap.body).not.toContain('server-only-token');
     const session = JSON.parse(bootstrap.body) as TestBootstrap;
@@ -137,6 +142,32 @@ const fixture = async () => {
 };
 
 describe('Protected Web gateway', () => {
+  it('keeps requests and auth redirects within a nested base path', async () => {
+    const pathBase = '/tools/files';
+    const { call, signIn } = await fixture(pathBase);
+    expect(await call(pathBase + '?from=site')).toMatchObject({
+      status: 308,
+      location: pathBase + '/?from=site',
+    });
+    expect((await call('/auth/login')).status).toBe(404);
+    expect((await call('/tools/files-extra/auth/login')).status).toBe(404);
+    const alice = await signIn('alice');
+    expect((await call(pathBase + '/api/remote/check', alice.headers)).status).toBe(204);
+    expect(remote.mock.calls[0]?.[2].pathname).toBe('/api/remote/check');
+    const exit = await call(
+      pathBase + '/auth/logout',
+      { ...alice.headers, Origin: origin, Accept: 'application/json' },
+      'POST',
+    );
+    expect(exit.status).toBe(200);
+    const logoutUrl = new URL(JSON.parse(exit.body).location);
+    expect(logoutUrl.searchParams.get('return')).toBe(origin + pathBase + '/auth/signed-out');
+    expect(await call(pathBase + '/auth/signed-out')).toMatchObject({
+      status: 303,
+      location: pathBase + '/',
+    });
+  });
+
   it('authenticates both API prefixes and native downloads and ignores spoofed proxy headers', async () => {
     const { call, signIn } = await fixture();
     for (const prefix of ['/api/remote/', '/api/sftp/', '/api/unsupported/']) {

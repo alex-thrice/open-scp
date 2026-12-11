@@ -7,6 +7,7 @@ import {
   parseAdminDirectoryRequest,
   type AdminDirectoryRoute,
 } from '../shared/admin-directory-routing';
+import { stripPathBase } from '../shared/path-base';
 import {
   AdminAuthenticationUnavailable,
   type AdminAuthenticator,
@@ -78,6 +79,7 @@ export interface AdminRepository {
 interface AdminHandlerOptions {
   authenticate: AdminAuthenticator;
   repository: AdminRepository;
+  pathBase?: string;
   directory?: IdentityDirectory;
   catalogManager?: CatalogManager;
   access?: CatalogAccess;
@@ -183,15 +185,22 @@ export const createAdminHandler = ({
   operations,
   expectedIssuer,
   drainSignal,
+  pathBase = '',
 }: AdminHandlerOptions) => {
   const checkReady = createReadinessProbe(() => repository.ready(), drainSignal);
+  const spec = { ...openapi, servers: [{ url: pathBase || '/' }] };
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const url = URL.parse(request.url ?? '/', 'http://admin.invalid');
     if (!url || url.origin !== 'http://admin.invalid') {
       send(response, 404, { error: 'not_found' });
       return;
     }
-    const path = url.pathname;
+    const path = stripPathBase(url.pathname, pathBase);
+    if (path === undefined) {
+      send(response, 404, { error: 'not_found' });
+      return;
+    }
+    url.pathname = path;
     if (path === '/health/live' || path === '/health/ready') {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         response.setHeader('Allow', 'GET, HEAD');
@@ -250,7 +259,7 @@ export const createAdminHandler = ({
 
     try {
       if (path === '/openapi.json') {
-        send(response, 200, openapi);
+        send(response, 200, spec);
         return;
       }
       if (internalOperation && enterprise && operations && expectedIssuer) {

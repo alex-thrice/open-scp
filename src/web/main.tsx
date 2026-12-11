@@ -27,6 +27,7 @@ import { useDesktop } from './useDesktop';
 import type { DesktopData } from './desktopSource';
 import { mergeWebProfiles, profileKey, type WebProfile } from './profiles';
 import { BrowserLibrary, librarySnapshot } from './BrowserLibrary';
+import { webPath } from './webPath';
 import {
   defaults,
   restore,
@@ -536,7 +537,7 @@ const SessionNotice = ({
       <section className="web-session-notice">
         <h1>OpenSCP</h1>
         <p role="status">{t(message)}</p>
-        {signIn && <a href="/auth/login">{t('web.authSignIn')}</a>}
+        {signIn && <a href={webPath('/auth/login')}>{t('web.authSignIn')}</a>}
         {retry && <button onClick={retry}>{t('toolbar.retry')}</button>}
       </section>
     </main>

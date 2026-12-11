@@ -10,16 +10,17 @@ const secret = 'fixture-client-secret';
 
 describe('Web configuration', () => {
   it.each([{}, { OPENSCP_WEB_HOST: '0.0.0.0' }])(
-    'keeps the existing standalone configuration for %o',
+    'mounts standalone Web at /web by default for %o',
     (environment) => {
-      expect(parseWebConfiguration(environment)).toEqual({ mode: 'standalone' });
+      expect(parseWebConfiguration(environment)).toEqual({ mode: 'standalone', pathBase: '/web' });
     },
   );
 
   it('defaults to Keycloak and preserves the exact issuer for the public client', () => {
     expect(parseWebConfiguration({ ...auth, OPENSCP_PUBLIC_URL: publicUrl })).toEqual({
       mode: 'authenticated',
-      publicUrl,
+      publicUrl: publicUrl + '/web',
+      pathBase: '/web',
       auth: { provider: 'keycloak', issuer, client: { kind: 'public', id: 'web' } },
     });
   });
@@ -35,12 +36,32 @@ describe('Web configuration', () => {
     ).toEqual({
       mode: 'enterprise',
       adminUrl,
+      pathBase: '/web',
       auth: {
         provider: 'keycloak',
         issuer,
         client: { kind: 'confidential', id: 'web', secret },
       },
     });
+  });
+
+  it.each([
+    ['/', ''],
+    ['/tools/files/', '/tools/files'],
+  ])('normalizes the configured path base %s', (configuredPath, pathBase) => {
+    expect(
+      parseWebConfiguration({
+        ...auth,
+        OPENSCP_WEB_PATH_BASE: configuredPath,
+        OPENSCP_PUBLIC_URL: publicUrl + configuredPath,
+      }),
+    ).toMatchObject({ mode: 'authenticated', pathBase, publicUrl: publicUrl + pathBase });
+  });
+
+  it('rejects a public URL for a different path base', () => {
+    expect(
+      parseWebConfiguration({ ...auth, OPENSCP_PUBLIC_URL: publicUrl + '/files' }),
+    ).toMatchObject({ mode: 'invalid', message: expect.stringContaining('OPENSCP_PUBLIC_URL') });
   });
 
   it.each<{ environment: NodeJS.ProcessEnv; fields: string[] }>([

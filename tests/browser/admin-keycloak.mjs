@@ -22,6 +22,8 @@ import { verifyEnterpriseWeb } from './enterprise-web.mjs';
 
 const { fetch, AbortSignal } = globalThis;
 const origin = 'https://127.0.0.1:8792';
+const uiPathBase = '/admin-ui';
+const publicUiUrl = origin + uiPathBase;
 const issuer =
   'https://localhost:' +
   (process.env.OPENSCP_TEST_KEYCLOAK_PORT ?? '8788') +
@@ -83,10 +85,10 @@ async function submitKeycloak(page, username, password) {
 
 async function proxyStatus(page, path) {
   return page.evaluate(async (path) => {
-    const bootstrap = await fetch('/auth/me', { headers: { 'X-OpenSCP': '1' } });
+    const bootstrap = await fetch('auth/me', { headers: { 'X-OpenSCP': '1' } });
     if (!bootstrap.ok) return bootstrap.status;
     const { sessionVersion } = await bootstrap.json();
-    const response = await fetch(path, {
+    const response = await fetch(path.slice(1), {
       headers: { 'X-OpenSCP': '1', 'X-OpenSCP-Session-Version': sessionVersion },
     });
     return response.status;
@@ -163,13 +165,14 @@ try {
   gateway = await startCatalogGateway({ key, cert, issuer });
 
   const apiPort = await port();
-  const apiUrl = 'http://127.0.0.1:' + apiPort;
+  const apiPathBase = '/admin';
+  const apiUrl = 'http://127.0.0.1:' + apiPort + apiPathBase;
   const uiPort = await port();
   const apiMetricsPort = await port();
   const uiMetricsPort = await port();
   const apiMetrics = 'http://127.0.0.1:' + apiMetricsPort + '/metrics';
   const uiMetrics = 'http://127.0.0.1:' + uiMetricsPort + '/metrics';
-  const uiUrl = 'http://127.0.0.1:' + uiPort;
+  const uiUrl = 'http://127.0.0.1:' + uiPort + uiPathBase;
   const env = {
     PATH: process.env.PATH,
     SystemRoot: process.env.SystemRoot,
@@ -252,17 +255,17 @@ try {
   const context = () => browser.newContext({ ignoreHTTPSErrors: true });
   const alice = await (await context()).newPage();
   const bob = await (await context()).newPage();
-  await alice.goto(origin);
+  await alice.goto(publicUiUrl);
   await clickSignIn(alice);
   await submitKeycloak(alice, 'alice', alicePassword);
   await expect(alice.getByRole('button', { name: 'Каталог и доступ', exact: true })).toBeVisible();
   await expect(alice.getByText(folder, { exact: true })).toBeVisible();
   assert.equal(await proxyStatus(alice, catalog), 200);
   assert.equal(await proxyStatus(alice, assignments), 403);
-  await bob.goto(origin);
+  await bob.goto(publicUiUrl);
   await clickSignIn(bob);
   await submitKeycloak(bob, 'bob', bobPassword);
-  await bob.waitForURL(origin + '/');
+  await bob.waitForURL(publicUiUrl + '/');
   await expect.poll(() => proxyStatus(bob, catalog)).toBe(403);
   await expect(bob.getByText(folder, { exact: true })).toHaveCount(0);
 
@@ -279,12 +282,13 @@ try {
   );
   const verifier = oidc.randomPKCECodeVerifier();
   const state = oidc.randomState();
-  const isCallback = (url) => url.origin === origin && url.pathname === '/auth/callback';
+  const isCallback = (url) =>
+    url.origin === origin && url.pathname === uiPathBase + '/auth/callback';
   await login.route(isCallback, (route) =>
     route.fulfill({ status: 200, body: 'Callback received' }),
   );
   const authorization = oidc.buildAuthorizationUrl(config, {
-    redirect_uri: origin + '/auth/callback',
+    redirect_uri: publicUiUrl + '/auth/callback',
     scope: 'openid',
     state,
     code_challenge_method: 'S256',
@@ -329,7 +333,7 @@ try {
   let revokeMembership;
   if (directorySecret) {
     const carol = await (await context()).newPage();
-    await carol.goto(origin);
+    await carol.goto(publicUiUrl);
     await clickSignIn(carol);
     await submitKeycloak(carol, 'carol', required('OPENSCP_TEST_DIRECTORY_USER_PASSWORD'));
     await expect(
@@ -356,6 +360,7 @@ try {
       tls: { key, cert },
       issuer,
       apiPort,
+      apiPathBase,
       grant,
       getAdminAccessToken,
       accessAdministrator,

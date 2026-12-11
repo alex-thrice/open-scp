@@ -1,3 +1,5 @@
+import { readPathBase } from '@shared/path-base';
+
 const configurationFields = [
   'OPENSCP_AUTH_PROVIDER',
   'OPENSCP_AUTH_ISSUER',
@@ -18,7 +20,8 @@ type WebConfiguration =
   | { mode: 'authenticated'; auth: KeycloakConfiguration; publicUrl?: string }
   | { mode: 'enterprise'; auth: KeycloakConfiguration; adminUrl: string; publicUrl?: string };
 
-type ConfigurationResult = WebConfiguration | { mode: 'invalid'; message: string };
+type ConfigurationResult =
+  (WebConfiguration & { pathBase: string }) | { mode: 'invalid'; message: string };
 
 const invalidConfiguration = (message: string): ConfigurationResult => ({
   mode: 'invalid',
@@ -41,7 +44,14 @@ export const parseWebConfiguration = (
     OPENSCP_AUTH_CLIENT_SECRET: clientSecret,
     OPENSCP_ADMIN_URL: adminUrl,
     OPENSCP_PUBLIC_URL: publicUrl,
+    OPENSCP_WEB_PATH_BASE: configuredPathBase,
   } = environment;
+  let pathBase: string;
+  try {
+    pathBase = readPathBase(configuredPathBase, '/web');
+  } catch {
+    return invalidConfiguration('OPENSCP_WEB_PATH_BASE: нужен базовый путь приложения.');
+  }
 
   for (const field of configurationFields) {
     if (environment[field]?.trim() === '') {
@@ -59,7 +69,7 @@ export const parseWebConfiguration = (
     if (publicUrl !== undefined) {
       return invalidConfiguration('OPENSCP_PUBLIC_URL: требуется настройка входа.');
     }
-    return { mode: 'standalone' };
+    return { mode: 'standalone', pathBase };
   }
 
   if (provider !== undefined && provider !== 'keycloak') {
@@ -85,9 +95,15 @@ export const parseWebConfiguration = (
       'OPENSCP_ADMIN_URL: нужен HTTPS-адрес без учётных данных, запроса и фрагмента.',
     );
   }
-  if (publicUrl !== undefined && !parseHttpsUrl(publicUrl)) {
+  const externalUrl = publicUrl === undefined ? undefined : parseHttpsUrl(publicUrl);
+  if (externalUrl === null) {
     return invalidConfiguration(
       'OPENSCP_PUBLIC_URL: нужен HTTPS-адрес без учётных данных, запроса и фрагмента.',
+    );
+  }
+  if (externalUrl && !['/', pathBase, pathBase + '/'].includes(externalUrl.pathname)) {
+    return invalidConfiguration(
+      'OPENSCP_PUBLIC_URL: путь должен совпадать с OPENSCP_WEB_PATH_BASE.',
     );
   }
 
@@ -99,7 +115,8 @@ export const parseWebConfiguration = (
         ? { kind: 'public', id: clientId }
         : { kind: 'confidential', id: clientId, secret: clientSecret },
   };
-  const publicSettings = publicUrl === undefined ? {} : { publicUrl };
-  if (adminUrl !== undefined) return { mode: 'enterprise', auth, adminUrl, ...publicSettings };
-  return { mode: 'authenticated', auth, ...publicSettings };
+  const publicSettings = externalUrl ? { publicUrl: externalUrl.origin + pathBase } : {};
+  if (adminUrl !== undefined)
+    return { mode: 'enterprise', auth, adminUrl, pathBase, ...publicSettings };
+  return { mode: 'authenticated', auth, pathBase, ...publicSettings };
 };

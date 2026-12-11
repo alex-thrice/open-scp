@@ -21,7 +21,7 @@ docker build -f Dockerfile.web -t openscp-web:local .
 docker run -d --name openscp-web -p 127.0.0.1:8787:8080 openscp-web:local
 ```
 
-Open [OpenSCP on this computer](http://127.0.0.1:8787/). Use `docker stop openscp-web` to stop it and `docker start openscp-web` to start it again.
+Open [OpenSCP built from the current source](http://127.0.0.1:8787/web/). Image `1.1.0` uses the [root URL](http://127.0.0.1:8787/). Use `docker stop openscp-web` to stop it and `docker start openscp-web` to start it again.
 
 ### Update the container
 
@@ -43,14 +43,28 @@ docker rm openscp-web
 docker run -d --name openscp-web -p 127.0.0.1:8787:8080 openscp-web:local
 ```
 
-Reload the [OpenSCP tab](http://127.0.0.1:8787/). Web profiles and settings stay in browser storage for this address. The browser uses a separate store if you change the address or port. Reconnect any remote sessions after the update.
+Reload the OpenSCP tab. The browser stores Web profiles and settings for the current origin. A different scheme, hostname or port uses a separate store. Reconnect any remote sessions after the update.
+
+## Base paths
+
+| Application | Default path | Environment variable         |
+| ----------- | ------------ | ---------------------------- |
+| Web         | `/web`       | `OPENSCP_WEB_PATH_BASE`      |
+| Admin API   | `/admin`     | `OPENSCP_ADMIN_PATH_BASE`    |
+| Admin UI    | `/admin-ui`  | `OPENSCP_ADMIN_UI_PATH_BASE` |
+
+Set the path when starting the service. For example, `OPENSCP_WEB_PATH_BASE=/tools/files` serves the interface at `/tools/files/`. Set `/` to serve an application at the root. The development Compose file, demo and Helm chart use `/` for their existing separate addresses by default.
+
+Configure nginx to forward the full path, including the prefix. For example, use `proxy_pass http://openscp-web:8080;` inside `location /web/`. Forward the public `Host`, the browser's `Origin`, and the application's CSP header.
+
+Include the Admin API base path in `OPENSCP_ADMIN_URL` and `OPENSCP_ADMIN_API_URL`, for example `https://api.example.test/admin`. For connection checks, set `OPENSCP_ADMIN_CHECK_URL` to the full Web endpoint, for example `https://files.example.test/web/internal/v1/catalog/check`.
 
 ## Web with Keycloak
 
 Web opens the file workspace after sign-in. For personal connections, Keycloak is sufficient without PostgreSQL or Admin API.
 
-1. Register a Keycloak client with Authorization Code and PKCE S256. Add the exact allowed URLs `https://<web-address>/auth/callback` for sign-in and `https://<web-address>/auth/signed-out` for sign-out.
-2. In your local `.env`, set `OPENSCP_AUTH_ISSUER` to the full realm URL, `OPENSCP_AUTH_CLIENT_ID` to the client ID, and `OPENSCP_PUBLIC_URL` to the public Web HTTPS URL with no path. Set `OPENSCP_AUTH_CLIENT_SECRET` for a confidential client. Leave it unset for a public client.
+1. Register a Keycloak client with Authorization Code and PKCE S256. Allow exact sign-in and sign-out URLs that include the Web base path, for example `https://files.example.test/web/auth/callback` and `https://files.example.test/web/auth/signed-out`.
+2. In your local `.env`, set `OPENSCP_AUTH_ISSUER` to the full realm URL, `OPENSCP_AUTH_CLIENT_ID` to the client ID, and `OPENSCP_PUBLIC_URL` to the public Web HTTPS URL. Specify the origin alone or include the path configured in `OPENSCP_WEB_PATH_BASE`. Set `OPENSCP_AUTH_CLIENT_SECRET` for a confidential client. Leave it unset for a public client.
 3. Generate a secret once from the command line with Node.js. Save the result as `OPENSCP_WEB_STORAGE_SECRET` in your local `.env` or server-side secret store.
 
    ```sh

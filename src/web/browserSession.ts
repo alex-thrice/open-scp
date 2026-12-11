@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { webPath } from './webPath';
 
 const sessionSchema = z.object({
   sessionVersion: z.string().min(1),
@@ -107,7 +108,7 @@ export class BrowserSession {
 }
 
 const sessionInfo = () =>
-  fetch('/auth/me', {
+  fetch(webPath('/auth/me'), {
     headers: { 'X-OpenSCP': '1' },
     cache: 'no-store',
     redirect: 'error',
@@ -162,16 +163,16 @@ export const checkAuthenticationResponse = (status: number, marker: string | nul
   if (status === 401 && marker === '1') active?.end();
 };
 
-export const sessionFetch = async (input: string, init: RequestInit) => {
+export const sessionFetch = async (path: string, init: RequestInit) => {
   const signal = sessionSignal(init.signal ?? undefined);
-  const response = await fetch(input, { ...init, ...(signal ? { signal } : {}) });
+  const response = await fetch(webPath(path), { ...init, ...(signal ? { signal } : {}) });
   checkAuthenticationResponse(response.status, response.headers.get('X-OpenSCP-Auth-Required'));
   return response;
 };
 
 export const signOutBrowser = async (session: BrowserSession) => {
   session.end();
-  const response = await fetch('/auth/logout', {
+  const response = await fetch(webPath('/auth/logout'), {
     method: 'POST',
     headers: {
       Accept: 'application/json',

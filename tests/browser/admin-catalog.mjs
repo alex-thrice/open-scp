@@ -84,10 +84,10 @@ export async function startCatalogGateway({ key, cert, issuer }) {
 async function request(page, method, path, body) {
   return page.evaluate(
     async ({ method, path, body }) => {
-      const bootstrap = await fetch('/auth/me', { headers: { 'X-OpenSCP': '1' } });
+      const bootstrap = await fetch('auth/me', { headers: { 'X-OpenSCP': '1' } });
       if (!bootstrap.ok) return { status: bootstrap.status };
       const { sessionVersion } = await bootstrap.json();
-      const response = await fetch(path, {
+      const response = await fetch(path.slice(1), {
         method,
         headers: {
           'X-OpenSCP': '1',

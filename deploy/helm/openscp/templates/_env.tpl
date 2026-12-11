@@ -3,6 +3,8 @@
 {{- $link := .Values.integration -}}
 - name: OPENSCP_WEB_HOST
   value: "0.0.0.0"
+- name: OPENSCP_WEB_PATH_BASE
+  value: "/"
 - name: OPENSCP_AUTH_ISSUER
   value: {{ .Values.keycloak.issuer | quote }}
 - name: OPENSCP_AUTH_CLIENT_ID
@@ -28,6 +30,8 @@
   value: "0.0.0.0"
 - name: OPENSCP_ADMIN_API_LISTEN_PORT
   value: "8080"
+- name: OPENSCP_ADMIN_PATH_BASE
+  value: "/"
 - name: OPENSCP_ADMIN_ISSUER
   value: {{ .Values.keycloak.issuer | quote }}
 - name: OPENSCP_ADMIN_UI_CLIENT_ID
@@ -63,6 +67,8 @@
   value: "0.0.0.0"
 - name: OPENSCP_ADMIN_UI_LISTEN_PORT
   value: "8080"
+- name: OPENSCP_ADMIN_UI_PATH_BASE
+  value: "/"
 - name: OPENSCP_ADMIN_ISSUER
   value: {{ .Values.keycloak.issuer | quote }}
 - name: OPENSCP_ADMIN_UI_PUBLIC_URL

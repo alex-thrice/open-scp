@@ -1,9 +1,11 @@
+import { readPathBase } from '../../shared/path-base';
 import type { KeycloakConfiguration } from '../../web-server/configuration';
 
 interface AdminUiConfiguration {
   auth: KeycloakConfiguration;
   publicUrl: URL;
   apiUrl: URL;
+  pathBase: string;
   host: string;
   listenPort: number;
 }
@@ -39,15 +41,32 @@ export const parseAdminUiConfiguration = (environment: NodeJS.ProcessEnv): Admin
     'OPENSCP_ADMIN_UI_PUBLIC_URL',
     required(environment, 'OPENSCP_ADMIN_UI_PUBLIC_URL'),
   );
-  if (publicUrl.protocol !== 'https:' || publicUrl.pathname !== '/') {
-    throw new Error('OPENSCP_ADMIN_UI_PUBLIC_URL: нужен HTTPS-адрес без пути');
+  let pathBase: string;
+  try {
+    pathBase = readPathBase(environment.OPENSCP_ADMIN_UI_PATH_BASE, '/admin-ui');
+  } catch {
+    throw new Error('OPENSCP_ADMIN_UI_PATH_BASE: нужен корректный базовый путь');
   }
+  if (
+    publicUrl.protocol !== 'https:' ||
+    (publicUrl.pathname !== '/' && publicUrl.pathname.replace(/\/$/u, '') !== pathBase)
+  ) {
+    throw new Error(
+      'OPENSCP_ADMIN_UI_PUBLIC_URL: нужен HTTPS-адрес с заданным базовым путём или без пути',
+    );
+  }
+  publicUrl.pathname = pathBase + '/';
 
   const apiUrl = address('OPENSCP_ADMIN_API_URL', required(environment, 'OPENSCP_ADMIN_API_URL'));
   const localHttp =
     apiUrl.protocol === 'http:' && (apiUrl.hostname === 'admin' || loopback.has(apiUrl.hostname));
-  if ((apiUrl.protocol !== 'https:' && !localHttp) || apiUrl.pathname !== '/') {
-    throw new Error('OPENSCP_ADMIN_API_URL: нужен адрес Admin API без пути');
+  if (apiUrl.protocol !== 'https:' && !localHttp) {
+    throw new Error('OPENSCP_ADMIN_API_URL: нужен адрес Admin API');
+  }
+  try {
+    readPathBase(apiUrl.pathname, '/');
+  } catch {
+    throw new Error('OPENSCP_ADMIN_API_URL: нужен адрес Admin API с корректным базовым путём');
   }
 
   const id = environment.OPENSCP_ADMIN_UI_CLIENT_ID ?? 'openscp-admin-ui';
@@ -73,6 +92,7 @@ export const parseAdminUiConfiguration = (environment: NodeJS.ProcessEnv): Admin
     },
     publicUrl,
     apiUrl,
+    pathBase,
     host,
     listenPort,
   };
