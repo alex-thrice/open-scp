@@ -8,7 +8,7 @@ import { fixtureProfile } from './sftp-harness';
 
 const scpPath = (path: string) => createRemoteProviderPath('scp', path);
 
-describe('OpenSSH SCP', () => {
+describe.each(['fixture', 'scp-limited'])('OpenSSH SCP (%s)', (username) => {
   let provider: ScpProvider;
   let root: string | undefined;
   let trusted: string | undefined;
@@ -18,7 +18,7 @@ describe('OpenSSH SCP', () => {
     trusted = undefined;
     provider = new ScpProvider(
       new ScpConnection(
-        { ...fixtureProfile(), kind: 'scp' },
+        { ...fixtureProfile(), kind: 'scp', username, initialDirectory: `/home/${username}/data` },
         async () => ({ password: 'fixture-password-only' }),
         { getHostKey: () => trusted },
       ),
@@ -38,11 +38,16 @@ describe('OpenSSH SCP', () => {
     trusted = provider.connection.hostKey?.fingerprint;
     await provider.connect();
     expect(provider.connectionState).toBe('connected');
+    if (username === 'scp-limited') {
+      expect(provider.connection.metadataFormat).toBe('ls');
+      expect(provider.connection.supportsMoveTarget).toBe(false);
+      expect(provider.connection.supportsMoveNoClobber).toBe(false);
+    }
   };
 
   it('browses, uploads, downloads, renames and deletes files with literal names', async () => {
     await connect();
-    const directory = `/home/fixture/data/scp-${randomUUID()}`;
+    const directory = `/home/${username}/data/scp-${randomUUID()}`;
     await provider.createDirectory(scpPath(directory));
     root = directory;
     const original = scpPath(`${root}/.файл 'quote' [$NAME].bin`);
@@ -70,7 +75,7 @@ describe('OpenSSH SCP', () => {
 
   it('preserves the published file when an upload is canceled or a concurrent write wins', async () => {
     await connect();
-    const directory = `/home/fixture/data/scp-${randomUUID()}`;
+    const directory = `/home/${username}/data/scp-${randomUUID()}`;
     await provider.createDirectory(scpPath(directory));
     root = directory;
     const destination = scpPath(`${root}/destination.bin`);
@@ -84,6 +89,12 @@ describe('OpenSSH SCP', () => {
     await first.close();
     await expect(second.close()).rejects.toMatchObject({ code: 'PROVIDER_CONFLICT' });
 
+    const replacement = (
+      await provider.openWrite(destination, { expectedSize: 1n, overwrite: true })
+    ).getWriter();
+    await replacement.write(Uint8Array.of(9));
+    await replacement.close();
+
     const cancellation = new AbortController();
     const pending = (
       await provider.openWrite(destination, {
@@ -95,7 +106,7 @@ describe('OpenSSH SCP', () => {
     await pending.write(Uint8Array.of(8));
     cancellation.abort();
     await expect(pending.close()).rejects.toMatchObject({ code: 'PROVIDER_CANCELLED' });
-    expect(await buffer(await provider.openRead(destination))).toHaveLength(0);
+    expect(await buffer(await provider.openRead(destination))).toEqual(Buffer.from([9]));
     await vi.waitFor(async () => {
       expect((await provider.list(scpPath(directory))).map((entry) => entry.name)).toEqual([
         'destination.bin',

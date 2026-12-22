@@ -386,7 +386,7 @@ export const resources = {
           authenticationFailed: 'Authentication failed. Check your credentials.',
           connectionFailed: 'Cannot connect to the server. Check the address, port and network.',
           scpServerUnsupported:
-            'SCP requires a remote POSIX shell, scp and compatible stat, mv and mktemp utilities.',
+            'SCP requires a remote POSIX shell, scp and compatible stat or ls utilities.',
         },
         transfer: {
           unsafeResume: 'The source or partial file changed. Resume is unsafe; restart from zero.',
@@ -864,7 +864,7 @@ export const resources = {
           authenticationFailed: 'Ошибка аутентификации. Проверьте учётные данные.',
           connectionFailed: 'Не удалось подключиться. Проверьте адрес, порт и сеть.',
           scpServerUnsupported:
-            'Для SCP на сервере нужны POSIX-оболочка, scp и совместимые утилиты stat, mv и mktemp.',
+            'Для SCP на сервере нужны POSIX-оболочка, scp и совместимая утилита stat или ls.',
         },
         webdav: {
           endpointNotFound:

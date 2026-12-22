@@ -4,7 +4,7 @@ HostKey /etc/ssh/ssh_host_ed25519_key
 PasswordAuthentication yes
 PubkeyAuthentication yes
 PermitRootLogin no
-AllowUsers fixture
+AllowUsers fixture scp-limited
 AuthorizedKeysFile .ssh/authorized_keys
 Subsystem sftp internal-sftp
 PrintMotd no
