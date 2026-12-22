@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import type { FileSystemEntry } from '@shared/models/file-system-entry';
 import type { ProviderPath } from '@shared/models/provider-path';
@@ -14,16 +15,25 @@ import { ScpConnection, shellWord } from './scp-connection';
 
 const ack = Buffer.from([0]);
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-const metadataFormat = "'%f %s %Y'";
 const exists = (variable: string) => `[ -e "$${variable}" ] || [ -L "$${variable}" ]`;
 const requireEntry = `{ ${exists('target')}; } || exit ${scpExit.notFound}`;
 const requireDirectory = `[ -d "$target" ] || exit ${scpExit.notFound}`;
 
-const move = (from: string, overwrite: boolean): string =>
-  overwrite
-    ? `mv -fT -- ${from} "$target"`
-    : `mv -nT -- ${from} "$target" || exit $?; ` +
-      `if [ -e ${from} ] || [ -L ${from} ]; then exit ${scpExit.conflict}; fi`;
+const move = (from: string, overwrite: boolean, connection: ScpConnection): string => {
+  const flag = connection.supportsMoveTarget ? 'T' : '';
+  const rejectConflict = `if ${exists('target')}; then exit ${scpExit.conflict}; fi; `;
+  // Без -T mv трактует существующий каталог как контейнер для источника.
+  if (overwrite) {
+    const guard = flag ? '' : `[ ! -d "$target" ] || exit ${scpExit.conflict}; `;
+    return `${guard}mv -f${flag} ${from} "$target"`;
+  }
+  const noClobber = connection.supportsMoveNoClobber ? 'n' : 'i';
+  return (
+    rejectConflict +
+    `mv -${noClobber}${flag} ${from} "$target" </dev/null || { ${rejectConflict}exit 1; }; ` +
+    `if [ -e ${from} ] || [ -L ${from} ]; then exit ${scpExit.conflict}; fi`
+  );
+};
 
 const pathFor = (path: ProviderPath, operation: ProviderOperation): string => {
   if (path.provider !== 'scp' || !path.path.startsWith('/') || path.path.includes('\0'))
@@ -39,13 +49,13 @@ const decode = (output: Buffer, operation: ProviderOperation): string => {
   }
 };
 
-const entry = (path: string, metadata: string, operation: ProviderOperation): FileSystemEntry => {
-  const [, mode, size, seconds] = /^([0-9a-f]{1,8}) (\d+) (-?\d+)$/u.exec(metadata) ?? [];
-  if (!mode || !size || !seconds) throw scpFailure(providerErrorCodes.ioError, operation);
-  const permissions = Number.parseInt(mode, 16);
+const entry = (
+  path: string,
+  permissions: number,
+  size: bigint,
+  modifiedAt?: string,
+): FileSystemEntry => {
   const type = permissions & 0o170000;
-  const modifiedAt = new Date(Number(seconds) * 1000);
-  if (Number.isNaN(modifiedAt.getTime())) throw scpFailure(providerErrorCodes.ioError, operation);
   return {
     path: { provider: 'scp', path },
     name: posix.basename(path) || '/',
@@ -57,10 +67,67 @@ const entry = (path: string, metadata: string, operation: ProviderOperation): Fi
           : type === 0o100000
             ? 'file'
             : 'special',
-    size: BigInt(size),
-    modifiedAt: modifiedAt.toISOString(),
+    size,
+    ...(modifiedAt !== undefined && { modifiedAt }),
     permissions,
   };
+};
+
+const statEntry = (
+  path: string,
+  metadata: string,
+  operation: ProviderOperation,
+): FileSystemEntry => {
+  const [, mode, size, seconds] = /^([0-9a-f]{1,8}) (\d+) (-?\d+)$/u.exec(metadata) ?? [];
+  if (!mode || !size || !seconds) throw scpFailure(providerErrorCodes.ioError, operation);
+  const modifiedAt = new Date(Number(seconds) * 1000);
+  if (Number.isNaN(modifiedAt.getTime())) throw scpFailure(providerErrorCodes.ioError, operation);
+  return entry(path, Number.parseInt(mode, 16), BigInt(size), modifiedAt.toISOString());
+};
+
+const lsTypes: Readonly<Record<string, number>> = {
+  '-': 0o100000,
+  d: 0o040000,
+  l: 0o120000,
+  b: 0o060000,
+  c: 0o020000,
+  p: 0o010000,
+  s: 0o140000,
+};
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const lsTime = (month: string, day: string, time: string): string | undefined => {
+  const monthIndex = months.indexOf(month);
+  if (monthIndex < 0) return undefined;
+  const now = new Date();
+  const [hours, minutes] = time.includes(':') ? time.split(':').map(Number) : [0, 0];
+  let year = time.includes(':') ? now.getUTCFullYear() : Number(time);
+  const date = () => new Date(Date.UTC(year, monthIndex, Number(day), hours, minutes));
+  if (time.includes(':') && date().getTime() - now.getTime() > 183 * 86400000) year--;
+  if (time.includes(':') && now.getTime() - date().getTime() > 183 * 86400000) year++;
+  const result = date();
+  return result.getUTCMonth() === monthIndex && result.getUTCDate() === Number(day)
+    ? result.toISOString()
+    : undefined;
+};
+
+const lsEntry = (path: string, metadata: string, operation: ProviderOperation): FileSystemEntry => {
+  // Имя известно из shell glob; вывод ls нужен только для метаданных до имени.
+  const [, mode, size, month, day, time] =
+    /^([-dlbcps][r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-])[+@.]?\s+\d+\s+\d+\s+\d+\s+(\d+(?:,\s*\d+)?)\s+([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{2}:\d{2}|\d{4})\s/u.exec(
+      metadata,
+    ) ?? [];
+  if (!mode || !size || !month || !day || !time)
+    throw scpFailure(providerErrorCodes.ioError, operation);
+  let permissions = lsTypes[mode.charAt(0)];
+  if (permissions === undefined) throw scpFailure(providerErrorCodes.ioError, operation);
+  for (let index = 1; index < mode.length; index++) {
+    if ('rwxst'.includes(mode.charAt(index))) permissions |= 1 << (9 - index);
+  }
+  if ('sS'.includes(mode.charAt(3))) permissions |= 0o4000;
+  if ('sS'.includes(mode.charAt(6))) permissions |= 0o2000;
+  if ('tT'.includes(mode.charAt(9))) permissions |= 0o1000;
+  return entry(path, permissions, size.includes(',') ? 0n : BigInt(size), lsTime(month, day, time));
 };
 
 export class ScpProvider implements FileSystemProvider {
@@ -98,6 +165,18 @@ export class ScpProvider implements FileSystemProvider {
     this.connection.disconnect();
   }
 
+  private metadata(operand: string): string {
+    return this.connection.metadataFormat === 'stat'
+      ? `stat -c '%f %s %Y' ${operand}`
+      : `TZ=UTC0 TIME_STYLE=locale ls -ldn ${operand}`;
+  }
+
+  private entry(path: string, metadata: string, operation: ProviderOperation): FileSystemEntry {
+    return this.connection.metadataFormat === 'stat'
+      ? statEntry(path, metadata, operation)
+      : lsEntry(path, metadata, operation);
+  }
+
   private async run(
     command: string,
     operation: ProviderOperation,
@@ -117,11 +196,11 @@ export class ScpProvider implements FileSystemProvider {
   ): Promise<FileSystemEntry> {
     const target = pathFor(path, 'stat');
     const metadata = await this.run(
-      `target=${shellWord(target)}; ${requireEntry}; stat -c ${metadataFormat} -- "$target"`,
+      `target=${shellWord(target)}; ${requireEntry}; ${this.metadata('"$target"')}`,
       'stat',
       options,
     );
-    return entry(target, metadata.trimEnd(), 'stat');
+    return this.entry(target, metadata.trimEnd(), 'stat');
   }
 
   public async list(
@@ -134,7 +213,7 @@ export class ScpProvider implements FileSystemProvider {
         `cd "$target" && [ -r . ] && [ -x . ] || exit ${scpExit.accessDenied}; ` +
         'for item in ./* ./.[!.]* ./..?*; do ' +
         `{ ${exists('item')}; } || continue; ` +
-        `metadata=$(stat -c ${metadataFormat} -- "$item") || exit $?; ` +
+        `metadata=$(${this.metadata('"$item"')}) || exit $?; ` +
         'printf "%s\\000%s\\000" "${item#./}" "$metadata"; done',
       'list',
       options,
@@ -149,7 +228,7 @@ export class ScpProvider implements FileSystemProvider {
       if (!name || name === '.' || name === '..' || name.includes('/'))
         throw scpFailure(providerErrorCodes.invalidPath, 'list');
       if (!metadata) throw scpFailure(providerErrorCodes.ioError, 'list');
-      entries.push(entry(posix.join(target, name), metadata, 'list'));
+      entries.push(this.entry(posix.join(target, name), metadata, 'list'));
     }
     return entries;
   }
@@ -160,7 +239,7 @@ export class ScpProvider implements FileSystemProvider {
   ): Promise<void> {
     const target = pathFor(path, 'create-directory');
     await this.run(
-      `target=${shellWord(target)}; mkdir -- "$target" || { ` +
+      `target=${shellWord(target)}; mkdir "$target" || { ` +
         `if ${exists('target')}; then exit ${scpExit.conflict}; fi; exit 1; }`,
       'create-directory',
       options,
@@ -173,9 +252,9 @@ export class ScpProvider implements FileSystemProvider {
     await this.run(
       `target=${shellWord(target)}; ${requireEntry}; ` +
         (options.recursive
-          ? 'rm -r -- "$target"'
+          ? 'rm -r "$target"'
           : 'if [ -d "$target" ] && [ ! -L "$target" ]; then ' +
-            `rmdir -- "$target" || exit ${scpExit.conflict}; else rm -- "$target"; fi`),
+            `rmdir "$target" || exit ${scpExit.conflict}; else rm "$target"; fi`),
       'delete',
       options,
     );
@@ -192,7 +271,7 @@ export class ScpProvider implements FileSystemProvider {
       throw scpFailure(providerErrorCodes.invalidPath, 'rename');
     await this.run(
       `target=${shellWord(from)}; ${requireEntry}; target=${shellWord(to)}; ` +
-        move(shellWord(from), options?.overwrite === true),
+        move(shellWord(from), options?.overwrite === true, this.connection),
       'rename',
       options,
     );
@@ -261,10 +340,11 @@ export class ScpProvider implements FileSystemProvider {
         `[ ! -d "$target" ] || [ -L "$target" ] || exit ${scpExit.conflict}; ` +
         `parent=${shellWord(posix.dirname(target))}; ` +
         `[ -d "$parent" ] || exit ${scpExit.notFound}; ` +
-        `staging=$(mktemp -d -- "$parent/.openscp-scp-XXXXXX") || exit ${scpExit.accessDenied}; ` +
+        `staging="$parent/.openscp-scp-${randomUUID()}"; ` +
+        `(umask 077; mkdir "$staging") || exit ${scpExit.accessDenied}; ` +
         // SCP пишет в приватный каталог, откуда перемещается только завершённый файл.
-        `trap 'rm -rf -- "$staging"' 0; scp -t "$staging/payload" && ` +
-        `[ -f "$staging/payload" ] && ${move('"$staging/payload"', options.overwrite)}`,
+        `trap 'rm -rf "$staging"' 0; scp -t "$staging/payload" && ` +
+        `[ -f "$staging/payload" ] && { ${move('"$staging/payload"', options.overwrite, this.connection)}; }`,
       'write',
       options.signal,
     );

@@ -10,8 +10,12 @@ when the SFTP subsystem is disabled.
 ## What the server needs
 
 The SSH account must be able to run commands in a POSIX shell and have access
-to classic `scp` and GNU- or BusyBox-compatible `stat`, `mv` and `mktemp`.
-Your account's permissions determine which files you can read or change.
+to classic `scp` and compatible `stat` or `ls -ldn` output. File changes also
+require the corresponding shell utilities (`mkdir`, `mv`, `rm`, `rmdir`).
+On systems that only provide `ls`, modification times may have reduced
+precision. If `mv` lacks the `-T` option, replacing existing directories or
+links to directories is unavailable. Your account's permissions determine
+which files you can read or change.
 
 ## Set up the connection
 

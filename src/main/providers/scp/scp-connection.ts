@@ -13,17 +13,36 @@ import { ScpChannel, scpExit, scpFailure } from './scp-channel';
 export const shellWord = (value: string): string => "'" + value.replaceAll("'", "'\\''") + "'";
 
 export class ScpConnection extends SshConnection<ScpConnectionProfile> {
+  public metadataFormat: 'stat' | 'ls' = 'stat';
+  public supportsMoveTarget = true;
+  public supportsMoveNoClobber = true;
+
   protected async initialize(client: Client): Promise<void> {
     this.stage = 'opening-scp';
     const command =
-      'command -v scp >/dev/null && command -v mktemp >/dev/null && ' +
-      "stat -c '%f %s %Y' . >/dev/null && mv --help 2>&1 | grep -q '[-]T' " +
-      `|| exit ${scpExit.unsupported}`;
+      `command -v scp >/dev/null || exit ${scpExit.unsupported}; ` +
+      "metadata=$(stat -c '%f %s %Y' . 2>/dev/null) || metadata=''; " +
+      'printf \'stat:%s\\n\' "$metadata"; ' +
+      "if ls -ldn . >/dev/null 2>&1; then printf 'ls\\n'; else printf 'no-ls\\n'; fi; " +
+      'move_help=$(mv --help 2>&1); ' +
+      'case "$move_help" in ' +
+      "*-T*) printf 'target\\n';; *) printf 'portable\\n';; esac; " +
+      'case "$move_help" in ' +
+      "*-n*) printf 'no-clobber\\n';; *) printf 'interactive\\n';; esac";
     try {
       const channel = await this.open(client, command, 'connect');
       try {
-        if ((await channel.output()).length !== 0)
+        const reply = (await channel.output()).toString('utf8');
+        const [, metadata, listing, move, noClobber] =
+          /^stat:([^\n]*)\n(ls|no-ls)\n(target|portable)\n(no-clobber|interactive)\n$/u.exec(
+            reply,
+          ) ?? [];
+        const hasStat = metadata !== undefined && /^[0-9a-f]{1,8} \d+ -?\d+$/u.test(metadata);
+        if (!move || (!hasStat && listing !== 'ls'))
           throw scpFailure(providerErrorCodes.unsupported, 'connect');
+        this.metadataFormat = hasStat ? 'stat' : 'ls';
+        this.supportsMoveTarget = move === 'target';
+        this.supportsMoveNoClobber = noClobber === 'no-clobber';
       } finally {
         channel.cancel();
       }
